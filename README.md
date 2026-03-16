@@ -15,7 +15,7 @@ import { MoziaProvider, useMozia } from '@mozia/react-native';
 
 function App() {
   return (
-    <MoziaProvider config={{ serverURL: 'https://api.mozia.io', appKey: 'key' }}>
+    <MoziaProvider config={{ serverURL: 'https://your-mozia-server.com', appKey: 'key' }}>
       <MyScreen />
     </MoziaProvider>
   );
