@@ -3,6 +3,7 @@ export type {
   MoziaConfig,
   AppId,
   AppUser,
+  DeviceInfo,
   File,
   Installation,
   LoginParams,

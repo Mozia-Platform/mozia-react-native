@@ -25,6 +25,10 @@ below.
 
 ### Added
 
+- `DeviceInfo` is re-exported, alongside the corrected `SignupParams` and `LoginParams` from
+  `@mozia/js` 0.3.0. Signup previously returned 422 on every call from every platform.
+- Compile-time contract assertions in `test/signup-contract.types.ts`, and `tsconfig.json` now
+  includes `test/` — without that the file was never typechecked and the assertions were vacuous.
 - `useLiveQueryState(appId, collection, options)` returning `{records, error, status}`, for screens
   that need to render a failure rather than an empty list.
 - `UseLiveQueryOptions.onError`.
