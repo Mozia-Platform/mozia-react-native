@@ -18,4 +18,9 @@ export type {
 } from '@mozia/js';
 
 export { MoziaProvider, useMozia } from './MoziaProvider';
-export { useLiveQuery } from './useLiveQuery';
+export { useLiveQuery, useLiveQueryState } from './useLiveQuery';
+export type {
+  UseLiveQueryOptions,
+  LiveQueryState,
+  LiveQueryStatus,
+} from './useLiveQuery';
