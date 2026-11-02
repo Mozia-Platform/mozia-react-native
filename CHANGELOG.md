@@ -39,6 +39,16 @@ below.
 - `useLiveQuery` clears its records when the collection or query changes. Previously the previous
   collection's records persisted across the change.
 
+### Lockfile
+
+`package-lock.json` still resolves `@mozia/js@0.2.0` and is **deliberately not regenerated**: it
+cannot be, because `0.3.0` is not on npm yet. Until it is, `npm ci` in this package fails with
+`notarget No matching version found for @mozia/js@^0.3.0`. Regenerate the lockfile as the first
+step after `@mozia/js@0.3.0` publishes, before this package is released.
+
+`npm run typecheck` still passes today, because the `onError` property is attached through a
+narrow cast for exactly this window.
+
 ### Not breaking
 
 `useLiveQuery` still returns `MoziaRecord[]`. Existing call sites compile and behave as before,
