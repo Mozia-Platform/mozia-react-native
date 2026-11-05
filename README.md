@@ -5,8 +5,13 @@ Mozia React Native SDK for iOS and Android.
 ## Installation
 
 ```bash
-npm install @mozia/react-native @mozia/js
+npm install @mozia/react-native @mozia/js @react-native-community/netinfo
 ```
+
+`@react-native-community/netinfo` is required. `@mozia/js` depends on `pusher-js`, and
+Metro resolves that to its React Native build, which imports netinfo. Without it the app
+fails to bundle with `Unable to resolve module @react-native-community/netinfo`. It is a
+native module, so install it in your app rather than expecting a transitive copy.
 
 ## Quick Start
 
@@ -22,8 +27,16 @@ function App() {
 }
 
 function MyScreen() {
-  const { mozia } = useMozia();
-  const { data } = await mozia.records.query(1, 1, { limit: 10 });
+  // useMozia() returns the client itself, not an object wrapping it.
+  const mozia = useMozia();
+
+  useEffect(() => {
+    void (async () => {
+      const { data } = await mozia.records.query(1, 1, { limit: 10 });
+      console.log(data.length);
+    })();
+  }, [mozia]);
+
   return null;
 }
 ```

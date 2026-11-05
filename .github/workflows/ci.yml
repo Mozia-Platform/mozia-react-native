@@ -176,9 +176,13 @@ jobs:
             echo "@mozia/js@$wanted is on the registry"
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::RELEASE GATE: @mozia/js@$wanted is not published, so a registry"
-            echo "::notice::install of this package is impossible by design. The"
-            echo "::notice::source-integration job is the verification until it publishes."
+            echo "::error title=BLOCKED::@mozia/js@$wanted is not on the registry, so nobody"
+            echo "::error::can install this package. This is the known state until the"
+            echo "::error::dependency publishes, but it is BLOCKED, not verified: the steps"
+            echo "::error::below are skipped, and a skipped install must not report success."
+            echo "::error::Verification against a locally built artifact is recorded"
+            echo "::error::separately and is NOT evidence of registry installability."
+            exit 1
           fi
 
       # Only meaningful once the dependency exists. Until then `npm ci` fails with
