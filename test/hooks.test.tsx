@@ -162,11 +162,14 @@ function Harness(props: { collection?: string; where?: Record<string, unknown>; 
   return null;
 }
 
-test('status moves from subscribing to subscribed, and events update the records', async () => {
+test('status stays subscribing after REST registration, and is subscribed once the channel is joined', async () => {
   const out: { state?: any } = {};
   const r = render(<MoziaProvider config={config}><Harness out={out} /></MoziaProvider>);
   assert.equal(out.state.status, 'subscribing');
   await flush();
+  assert.ok(channel(), 'registered over REST and the socket is joining');
+  assert.equal(out.state.status, 'subscribing', 'registration alone is not readiness');
+  act(() => channel().emit('pusher:subscription_succeeded', {}));
   assert.equal(out.state.status, 'subscribed');
 
   act(() => channel().emit('record.created', event('record.created', 4, 'a')));
@@ -289,6 +292,43 @@ test('a failure after subscribing (transport unreachable) moves the status to er
   act(() => FakePusher.all.at(-1)!.connection.emit('state_change', { previous: 'connecting', current: 'unavailable' }));
   assert.equal(out.state.status, 'error');
   assert.equal(errors[0].code, 'REALTIME_TRANSPORT_UNAVAILABLE');
+  act(() => r.unmount());
+  await flush();
+});
+
+test('after a transport outage, re-joining restores subscribed and clears the error', async () => {
+  const out: { state?: any } = {};
+  const r = render(<MoziaProvider config={config}><Harness out={out} onError={() => {}} /></MoziaProvider>);
+  await flush();
+  const ch = channel();
+  const conn = FakePusher.all.at(-1)!.connection;
+  act(() => ch.emit('pusher:subscription_succeeded', {}));
+  act(() => conn.emit('state_change', { previous: 'connected', current: 'unavailable' }));
+  assert.equal(out.state.status, 'error');
+
+  // pusher-js re-subscribes on reconnect, which emits the success event again.
+  act(() => conn.emit('state_change', { previous: 'unavailable', current: 'connected' }));
+  act(() => ch.emit('pusher:subscription_succeeded', {}));
+  assert.equal(out.state.status, 'subscribed');
+  assert.equal(out.state.error, null);
+
+  act(() => ch.emit('record.created', event('record.created', 7, 'after')));
+  assert.deepEqual(out.state.records.map((x: any) => x.id), [7]);
+  act(() => r.unmount());
+  await flush();
+});
+
+test('a refused channel stays in error even if a join event follows', async () => {
+  const out: { state?: any } = {};
+  const r = render(<MoziaProvider config={config}><Harness out={out} onError={() => {}} /></MoziaProvider>);
+  await flush();
+  const ch = channel();
+  act(() => ch.emit('pusher:subscription_succeeded', {}));
+  act(() => ch.emit('pusher:subscription_error', { type: 'AuthError', status: 403 }));
+  assert.equal(out.state.status, 'error');
+  act(() => ch.emit('pusher:subscription_succeeded', {}));
+  assert.equal(out.state.status, 'error', 'a permanent refusal is not recoverable');
+  assert.equal(out.state.error.code, 'FORBIDDEN');
   act(() => r.unmount());
   await flush();
 });

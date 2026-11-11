@@ -7,8 +7,21 @@ import { useMozia } from './MoziaProvider';
 // the whole project's lib.
 declare const console: { error: (...args: unknown[]) => void };
 
-/** Lifecycle of a live-query subscription. */
+/**
+ * Lifecycle of a live-query subscription.
+ *
+ * - `subscribing`: registering with the server, or registered but the realtime channel is
+ *   not joined yet. No event can arrive in this state.
+ * - `subscribed`: the channel is joined and events are being delivered.
+ * - `error`: the subscription failed. A WebSocket outage
+ *   (`REALTIME_TRANSPORT_UNAVAILABLE`) returns to `subscribed` by itself when the channel
+ *   is re-joined; events published during the outage are lost. Any other error is final
+ *   until the hook resubscribes (a remount, or a changed collection or query).
+ */
 export type LiveQueryStatus = 'subscribing' | 'subscribed' | 'error';
+
+/** The only failure the SDK recovers from on its own: the socket reconnects and re-joins. */
+const RECOVERABLE = 'REALTIME_TRANSPORT_UNAVAILABLE';
 
 export interface UseLiveQueryOptions {
   where?: Record<string, unknown>;
@@ -92,6 +105,9 @@ export function useLiveQueryState(
   useEffect(() => {
     let cancelled = false;
     let unsub: (() => Promise<void>) | null = null;
+    // Cleared by any failure other than a transport outage, so a later re-join cannot
+    // paper over a refused or expired subscription.
+    let recoverable = true;
 
     setRecords([]);
     setError(null);
@@ -101,6 +117,7 @@ export function useLiveQueryState(
     // call, channel authorization, or a later transport error.
     const fail = (cause: unknown): void => {
       const err = toError(cause);
+      if ((err as { code?: string }).code !== RECOVERABLE) recoverable = false;
 
       if (!cancelled) {
         setError(err);
@@ -137,6 +154,12 @@ export function useLiveQueryState(
         handlers.current.onLeave?.(r);
       },
       onError: fail,
+      // The channel is joined: first after registering, and again after each reconnect.
+      onReady: () => {
+        if (cancelled || !recoverable) return;
+        setError(null);
+        setStatus('subscribed');
+      },
     };
 
     // Releasing a subscription is a REST call that can fail — the session may already be
@@ -162,8 +185,8 @@ export function useLiveQueryState(
           return;
         }
 
+        // Registered, not yet receiving: the status moves on when onReady reports the join.
         unsub = fn;
-        setStatus('subscribed');
       })
       .catch(fail);
 
