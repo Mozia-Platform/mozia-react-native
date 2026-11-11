@@ -8,6 +8,13 @@ the **minor** version.
 **Not published.** Requires `@mozia/js@0.3.0`, which is itself unpublished — see the release order
 below.
 
+**Release blockers — not test failures.** The source is verified (typecheck and `npm test`
+against `@mozia/js` built from source). What stands between it and a release is outside the
+code: `@mozia/js@0.3.0` must be published; this package's lockfile must then be regenerated (see
+Lockfile); the licensing decision (the README still says MIT, LICENSE and package.json say
+Apache-2.0); and GitHub Actions, which currently refuses to start jobs for billing reasons, so
+CI has not run this branch.
+
 ### Fixed
 
 - **A refused live-query subscription no longer looks like an empty collection.** `useLiveQuery`
@@ -27,16 +34,23 @@ below.
   `reverbSecure`). Its `config` was typed `MoziaConfig`, so passing them did not compile and
   `useLiveQuery` could not be pointed at a WebSocket server; changing them now rebuilds the
   client too.
+- **`status` reflects realtime readiness, and recovers from an outage.** It became `'subscribed'`
+  as soon as the server registered the subscription, before the WebSocket channel was joined —
+  so a screen could show "live" with nothing able to arrive — and a WebSocket outage left it at
+  `'error'` for good even after the socket reconnected. It now stays `'subscribing'` until the
+  channel is joined (`onReady`, `@mozia/js` 0.3.0) and returns to `'subscribed'`, clearing
+  `error`, when the channel is re-joined after a transport outage. Refusals and expiries stay
+  final.
 - **A failed release no longer surfaces as an unhandled promise rejection.** Unmounting
   unsubscribes over REST, and that call fails once the session is signed out. The rejection is
   now dropped; the server expires an abandoned subscription itself.
 
 ### Added
 
-- Provider and hook tests (`npm test`): 15 cases rendered with `react-test-renderer` against
+- Provider and hook tests (`npm test`): 17 cases rendered with `react-test-renderer` against
   the real `@mozia/js`, with only `fetch` and `pusher-js` replaced. They cover session
   propagation, callback freshness, resubscription, unmount and in-flight cancellation,
-  StrictMode, and every failure path. Not a device or server test.
+  StrictMode, readiness and outage recovery, and every failure path. Not a device or server test.
 - `DeviceInfo` is re-exported, alongside the corrected `SignupParams` and `LoginParams` from
   `@mozia/js` 0.3.0. Signup previously returned 422 on every call from every platform.
 - Compile-time contract assertions in `test/signup-contract.types.ts`, and `tsconfig.json` now

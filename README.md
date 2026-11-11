@@ -102,10 +102,22 @@ const { records, status, error } = useLiveQueryState(appId, 'posts', {
 the collection, query or client changes.
 
 Realtime is Beta in Mozia Core 1.0 and needs a WebSocket server (Laravel Reverb) run by the
-operator. Delivery is best effort and at most once, with no replay. `status` becomes `'error'`
-when the subscription is refused (a 404 means the collection is not opened to this caller),
-when the WebSocket server is unreachable, or when the server drops the subscription; there
-is no automatic renewal, so remount or change the query to subscribe again.
+operator. Delivery is best effort and at most once, with no replay.
+
+`status` means:
+
+| `status` | Meaning |
+|---|---|
+| `'subscribing'` | Registering with the server, or registered but the realtime channel is not joined yet. No event can arrive. |
+| `'subscribed'` | The channel is joined; events are delivered. |
+| `'error'` | The subscription failed; `error` says why. |
+
+A WebSocket outage (`REALTIME_TRANSPORT_UNAVAILABLE`) moves to `'error'` and comes back to
+`'subscribed'` by itself when the socket reconnects and re-joins; events published during the
+outage are lost, so reload with `records.query()` if that matters. Every other error — the
+collection is not opened to this caller (404), the channel is refused (401/403), the server
+dropped the subscription (`REALTIME_SUBSCRIPTION_EXPIRED`) — is final: remount or change the
+query to subscribe again.
 
 ## API
 
