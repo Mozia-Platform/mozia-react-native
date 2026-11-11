@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Record as MoziaRecord } from '@mozia/js';
+import type { LiveQueryCallbacks, Record as MoziaRecord } from '@mozia/js';
 import { useMozia } from './MoziaProvider';
 
 // The package compiles against lib ES2020 with no DOM, so `console` — which every React
@@ -120,12 +120,7 @@ export function useLiveQueryState(
       }
     };
 
-    // `onError` is part of LiveQueryCallbacks in the current @mozia/js source but not in
-    // the published 0.2.0 this package resolves against, so it is attached through a
-    // narrow cast. On 0.2.0 it is an ignored extra property and the HTTP rejection path
-    // below still reports denials; once @mozia/js ships onError, channel-level
-    // authorization failures start reporting too. Remove the cast when the floor moves.
-    const callbacks = {
+    const callbacks: LiveQueryCallbacks = {
       onEnter: (r: MoziaRecord) => {
         if (cancelled) return;
         setRecords((prev) => [...prev, r]);
@@ -142,7 +137,14 @@ export function useLiveQueryState(
         handlers.current.onLeave?.(r);
       },
       onError: fail,
-    } as Parameters<typeof mozia.livequery.subscribe>[3];
+    };
+
+    // Releasing a subscription is a REST call that can fail — the session may already be
+    // signed out. Nothing on screen can act on that, and the server expires an abandoned
+    // subscription on its own, so the rejection is dropped rather than left unhandled.
+    const release = (fn: () => Promise<void>): void => {
+      fn().catch(() => {});
+    };
 
     mozia.livequery
       .subscribe(
@@ -156,7 +158,7 @@ export function useLiveQueryState(
         // the unsubscribe handle arrives after cleanup has run and the subscription is
         // never released.
         if (cancelled) {
-          void fn();
+          release(fn);
           return;
         }
 
@@ -167,7 +169,7 @@ export function useLiveQueryState(
 
     return () => {
       cancelled = true;
-      void unsub?.();
+      if (unsub) release(unsub);
     };
   }, [mozia, appId, collection, JSON.stringify(where), order]);
 
