@@ -23,8 +23,20 @@ below.
   which leaked a subscription on every StrictMode double-mount.
 - Handler callbacks are stored in a ref assigned from an effect rather than during render.
 
+- **`MoziaProvider` accepts the realtime options** (`reverbKey`, `reverbHost`, `reverbPort`,
+  `reverbSecure`). Its `config` was typed `MoziaConfig`, so passing them did not compile and
+  `useLiveQuery` could not be pointed at a WebSocket server; changing them now rebuilds the
+  client too.
+- **A failed release no longer surfaces as an unhandled promise rejection.** Unmounting
+  unsubscribes over REST, and that call fails once the session is signed out. The rejection is
+  now dropped; the server expires an abandoned subscription itself.
+
 ### Added
 
+- Provider and hook tests (`npm test`): 15 cases rendered with `react-test-renderer` against
+  the real `@mozia/js`, with only `fetch` and `pusher-js` replaced. They cover session
+  propagation, callback freshness, resubscription, unmount and in-flight cancellation,
+  StrictMode, and every failure path. Not a device or server test.
 - `DeviceInfo` is re-exported, alongside the corrected `SignupParams` and `LoginParams` from
   `@mozia/js` 0.3.0. Signup previously returned 422 on every call from every platform.
 - Compile-time contract assertions in `test/signup-contract.types.ts`, and `tsconfig.json` now
@@ -50,8 +62,9 @@ cannot be, because `0.3.0` is not on npm yet. Until it is, `npm ci` in this pack
 `notarget No matching version found for @mozia/js@^0.3.0`. Regenerate the lockfile as the first
 step after `@mozia/js@0.3.0` publishes, before this package is released.
 
-`npm run typecheck` still passes today, because the `onError` property is attached through a
-narrow cast for exactly this window.
+Neither `npm run typecheck` nor `npm test` can run from the lockfile until then: install the
+source-built `@mozia/js` tarball with `npm install --no-save`, as CI does. The `onError` cast
+that kept the typecheck passing against `0.2.0` is gone, since `0.2.0` is no longer accepted.
 
 ### Not breaking
 

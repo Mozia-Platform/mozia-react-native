@@ -4,9 +4,15 @@ Mozia React Native SDK for iOS and Android.
 
 ## Installation
 
+**Not published yet.** `@mozia/react-native` is on no registry, and it needs `@mozia/js@0.3.0`,
+which is not published either (npm's `0.2.0` predates the Mozia Core 1.0 contract). Until both
+are released, install them from source tarballs (`npm pack` in each repository):
+
 ```bash
-npm install @mozia/react-native @mozia/js @react-native-community/netinfo
+npm install ./mozia-js-0.3.0.tgz ./mozia-react-native-0.2.0.tgz @react-native-community/netinfo
 ```
+
+Requires Mozia Core 1.0 (`v1.0.0-rc1`), React 18 or later and React Native 0.72 or later.
 
 `@react-native-community/netinfo` is required. `@mozia/js` depends on `pusher-js`, and
 Metro resolves that to its React Native build, which imports netinfo. Without it the app
@@ -20,7 +26,7 @@ import { MoziaProvider, useMozia } from '@mozia/react-native';
 
 function App() {
   return (
-    <MoziaProvider config={{ serverURL: 'https://your-mozia-server.com', appKey: 'key' }}>
+    <MoziaProvider config={{ serverURL: 'https://your-mozia-server.com', appKey: 'your-public-client-key' }}>
       <MyScreen />
     </MoziaProvider>
   );
@@ -48,8 +54,8 @@ function MyScreen() {
 `webhook_key`, `file_key`): a key compiled into an app or served in a bundle can be read
 from it, and secret keys carry write access to every record in the app.
 
-A public key authorizes analytics and payment intents, and reads plus realtime subscriptions
-**only on collections that have been opened to public keys**. It can also list the collections it
+A public key authorizes reads and realtime subscriptions **only on collections that have been
+opened to public keys**. It can also list the collections it
 is allowed to see. Nothing is open by default: a collection that has not been
 granted `public_key_permissions.read` answers 404, the same answer it gives for a collection that
 does not exist.
@@ -61,10 +67,52 @@ record ACL on top of both.
 Grant access with `mozia collections permissions --app <id> --collection <id> --public-read`
 (or `--app-user create,read`), or a `PUT /api/apps/{app}/collections/{id}` using a server-side key.
 
+## Sessions
+
+Pass the app user's token as `config.sessionToken`. When it changes — sign-in, sign-out — the
+provider builds a new client, every `useMozia()` consumer receives it, and live queries
+resubscribe with the new credentials. An inline `config={{...}}` with unchanged values does not
+rebuild the client.
+
+## Live queries (Beta)
+
+```tsx
+<MoziaProvider
+  config={{
+    serverURL: 'https://your-mozia-server.com',
+    appKey: 'your-public-client-key',
+    sessionToken,
+    reverbKey: 'your-reverb-app-key',
+    reverbHost: 'reverb.your-server.com',
+    reverbPort: 443,
+    reverbSecure: true,
+  }}
+>
+```
+
+```tsx
+const { records, status, error } = useLiveQueryState(appId, 'posts', {
+  where: { status: 'published' },
+  onError: (e) => console.warn(e),
+});
+```
+
+`useLiveQuery` returns only `records`. Both stream **changes**: load the current rows with
+`mozia.records.query()` first. The subscription is released when the component unmounts or
+the collection, query or client changes.
+
+Realtime is Beta in Mozia Core 1.0 and needs a WebSocket server (Laravel Reverb) run by the
+operator. Delivery is best effort and at most once, with no replay. `status` becomes `'error'`
+when the subscription is refused (a 404 means the collection is not opened to this caller),
+when the WebSocket server is unreachable, or when the server drops the subscription; there
+is no automatic renewal, so remount or change the query to subscribe again.
+
 ## API
 
-- MoziaProvider, useMozia, useLiveQuery
-- Same API as @mozia/js for auth, records, files, push, functions
+- `MoziaProvider`, `useMozia`, `useLiveQuery`, `useLiveQueryState`
+- `useMozia()` returns the `@mozia/js` client: auth, records, files and live queries, exactly
+  as documented there. `push` and `functions` are deprecated in `@mozia/js`: they are
+  server-side only and not available from an app.
 
 ## License
 
