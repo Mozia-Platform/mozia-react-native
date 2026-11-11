@@ -54,7 +54,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Mozia-Platform/mozia-js
-          ref: phase-0/sdk-stabilization
+          ref: fix/sdk-01-core-rc1-compatibility
           token: ${{ secrets.MOZIA_SDK_READ_TOKEN }}
           path: mozia-js
 
@@ -106,7 +106,7 @@ jobs:
 
           echo "resolved @mozia/js: $(node -p 'require("./node_modules/@mozia/js/package.json").version')"
 
-          for dep in typescript @types/react; do
+          for dep in typescript @types/react react react-test-renderer tsx; do
             if [ ! -d "node_modules/$dep" ]; then
               echo "::error::devDependency $dep was not installed"
               exit 1
@@ -117,11 +117,15 @@ jobs:
         working-directory: react-native
         run: npm run typecheck
 
-      # The hook attaches onError through a cast, because the PUBLISHED 0.2.0 has no
-      # such callback. Against the source build it must be a real, declared property --
-      # otherwise the cast is hiding a contract that does not exist, and channel-level
-      # denials would stay silent in production, which is the bug this package was
-      # fixed for.
+      # Provider and hook behaviour against the source-built @mozia/js, with only fetch
+      # and pusher-js replaced. Not a device or server test.
+      - name: Provider and hook tests
+        working-directory: react-native
+        run: npm test
+
+      # onError must be a real, declared property of the callback contract: the
+      # PUBLISHED 0.2.0 has no such callback, and without it channel-level denials
+      # would stay silent in production, which is the bug this package was fixed for.
       - name: onError is genuinely part of the callback contract
         working-directory: react-native
         run: |
