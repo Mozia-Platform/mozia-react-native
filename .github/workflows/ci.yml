@@ -50,11 +50,17 @@ jobs:
           fi
           echo "ok: token present"
 
+      # Pinned to the exact @mozia/js commit this package was verified against, not a branch:
+      # a branch moves (or is deleted after merge) and would silently change what is tested.
+      # Move this pin only in a commit that re-runs the tests. Once SDK-01 is merged, pin the
+      # merge result instead -- the v0.3.0 release tag when it exists, otherwise the merge
+      # commit SHA on the branch it landed on.
       - name: Checkout @mozia/js at the ref under test
         uses: actions/checkout@v4
         with:
           repository: Mozia-Platform/mozia-js
-          ref: fix/sdk-01-core-rc1-compatibility
+          # SDK-01 (Mozia-Platform/mozia-js#3) head, fix/sdk-01-core-rc1-compatibility
+          ref: ec3efd96709f7af405456f2db65e5a20d0ebc747
           token: ${{ secrets.MOZIA_SDK_READ_TOKEN }}
           path: mozia-js
 
