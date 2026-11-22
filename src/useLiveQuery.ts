@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Record as MoziaRecord } from '@mozia/js';
+import type { LiveQueryCallbacks, Record as MoziaRecord } from '@mozia/js';
 import { useMozia } from './MoziaProvider';
 
 // The package compiles against lib ES2020 with no DOM, so `console` — which every React
@@ -7,8 +7,21 @@ import { useMozia } from './MoziaProvider';
 // the whole project's lib.
 declare const console: { error: (...args: unknown[]) => void };
 
-/** Lifecycle of a live-query subscription. */
+/**
+ * Lifecycle of a live-query subscription.
+ *
+ * - `subscribing`: registering with the server, or registered but the realtime channel is
+ *   not joined yet. No event can arrive in this state.
+ * - `subscribed`: the channel is joined and events are being delivered.
+ * - `error`: the subscription failed. A WebSocket outage
+ *   (`REALTIME_TRANSPORT_UNAVAILABLE`) returns to `subscribed` by itself when the channel
+ *   is re-joined; events published during the outage are lost. Any other error is final
+ *   until the hook resubscribes (a remount, or a changed collection or query).
+ */
 export type LiveQueryStatus = 'subscribing' | 'subscribed' | 'error';
+
+/** The only failure the SDK recovers from on its own: the socket reconnects and re-joins. */
+const RECOVERABLE = 'REALTIME_TRANSPORT_UNAVAILABLE';
 
 export interface UseLiveQueryOptions {
   where?: Record<string, unknown>;
@@ -92,6 +105,9 @@ export function useLiveQueryState(
   useEffect(() => {
     let cancelled = false;
     let unsub: (() => Promise<void>) | null = null;
+    // Cleared by any failure other than a transport outage, so a later re-join cannot
+    // paper over a refused or expired subscription.
+    let recoverable = true;
 
     setRecords([]);
     setError(null);
@@ -101,6 +117,7 @@ export function useLiveQueryState(
     // call, channel authorization, or a later transport error.
     const fail = (cause: unknown): void => {
       const err = toError(cause);
+      if ((err as { code?: string }).code !== RECOVERABLE) recoverable = false;
 
       if (!cancelled) {
         setError(err);
@@ -120,12 +137,7 @@ export function useLiveQueryState(
       }
     };
 
-    // `onError` is part of LiveQueryCallbacks in the current @mozia/js source but not in
-    // the published 0.2.0 this package resolves against, so it is attached through a
-    // narrow cast. On 0.2.0 it is an ignored extra property and the HTTP rejection path
-    // below still reports denials; once @mozia/js ships onError, channel-level
-    // authorization failures start reporting too. Remove the cast when the floor moves.
-    const callbacks = {
+    const callbacks: LiveQueryCallbacks = {
       onEnter: (r: MoziaRecord) => {
         if (cancelled) return;
         setRecords((prev) => [...prev, r]);
@@ -142,7 +154,20 @@ export function useLiveQueryState(
         handlers.current.onLeave?.(r);
       },
       onError: fail,
-    } as Parameters<typeof mozia.livequery.subscribe>[3];
+      // The channel is joined: first after registering, and again after each reconnect.
+      onReady: () => {
+        if (cancelled || !recoverable) return;
+        setError(null);
+        setStatus('subscribed');
+      },
+    };
+
+    // Releasing a subscription is a REST call that can fail — the session may already be
+    // signed out. Nothing on screen can act on that, and the server expires an abandoned
+    // subscription on its own, so the rejection is dropped rather than left unhandled.
+    const release = (fn: () => Promise<void>): void => {
+      fn().catch(() => {});
+    };
 
     mozia.livequery
       .subscribe(
@@ -156,18 +181,18 @@ export function useLiveQueryState(
         // the unsubscribe handle arrives after cleanup has run and the subscription is
         // never released.
         if (cancelled) {
-          void fn();
+          release(fn);
           return;
         }
 
+        // Registered, not yet receiving: the status moves on when onReady reports the join.
         unsub = fn;
-        setStatus('subscribed');
       })
       .catch(fail);
 
     return () => {
       cancelled = true;
-      void unsub?.();
+      if (unsub) release(unsub);
     };
   }, [mozia, appId, collection, JSON.stringify(where), order]);
 
