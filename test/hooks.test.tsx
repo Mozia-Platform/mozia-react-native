@@ -1,5 +1,5 @@
 // Provider and hook behaviour, rendered with react-test-renderer against the REAL
-// @mozia/js package. Only the edges are replaced: `fetch` answers like Core RC1's realtime
+// @mozia/js package. Only the edges are replaced: `fetch` answers like Core 1.0.0's realtime
 // endpoints, and `pusher-js` is an in-process fake. No server, no socket, no device.
 //
 // Run with `npm test` after installing @mozia/js (see the CI workflow).
@@ -83,7 +83,12 @@ beforeEach((t) => {
 });
 
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); });
-const config = { serverURL: 'https://mozia.test', appKey: 'mz_js_key' };
+// @mozia/js 0.3.0 takes the Reverb options explicitly (no invented key or port), so the
+// shared config carries a complete set; tests that need otherwise override it.
+const config = {
+  serverURL: 'https://mozia.test', appKey: 'mz_js_key',
+  reverbKey: 'rk-test', reverbHost: 'ws.mozia.test', reverbPort: 8080, reverbSecure: false,
+};
 const channel = () => FakePusher.all.at(-1)!.channels[`private-mozia.rt.${channelSeq}`];
 const rec = (id: number, label: string) => ({ id, data: { label }, created_at: 't', updated_at: 't' });
 const event = (type: string, id: number, label?: string) =>
@@ -349,4 +354,89 @@ test('a failed release on unmount is not an unhandled rejection', async () => {
   }
   assert.equal(calls.filter((c) => c.path.endsWith('/unsubscribe')).length, 1);
   assert.deepEqual(unhandled, []);
+});
+
+// --- client lifecycle, errors and server-key features through the provider --------------
+
+test('a provider without Reverb options reports REALTIME_NOT_CONFIGURED through status, and sends nothing', async () => {
+  const out: { state?: any } = {};
+  const errors: any[] = [];
+  const bare = { serverURL: 'https://mozia.test', appKey: 'mz_js_key' };
+  const r = render(<MoziaProvider config={bare}><Harness out={out} onError={(e) => errors.push(e)} /></MoziaProvider>);
+  await flush();
+  assert.equal(out.state.status, 'error');
+  assert.equal(out.state.error.code, 'REALTIME_NOT_CONFIGURED');
+  assert.equal(errors.length, 1);
+  assert.equal(calls.length, 0, 'no REST subscribe');
+  assert.equal(FakePusher.all.length, 0, 'no socket');
+  act(() => r.unmount());
+});
+
+test('a non-numeric app id surfaces INVALID_ARGUMENT through status, and sends nothing', async () => {
+  const out: { state?: any } = {};
+  const Bad = () => { out.state = useLiveQueryState('my-app', 'notes', { onError: () => {} }); return null; };
+  const r = render(<MoziaProvider config={config}><Bad /></MoziaProvider>);
+  await flush();
+  assert.equal(out.state.status, 'error');
+  assert.equal(out.state.error.code, 'INVALID_ARGUMENT');
+  assert.equal(calls.length, 0);
+  act(() => r.unmount());
+});
+
+test('push and functions through useMozia fail locally with CLIENT_UNSUPPORTED and send nothing', async () => {
+  let client!: InstanceType<typeof sdk.Mozia>;
+  const Probe = () => { client = useMozia(); return null; };
+  const r = render(<MoziaProvider config={{ ...config, sessionToken: 'tok' }}><Probe /></MoziaProvider>);
+  for (const call of [
+    () => client.push.send(1, { title: 't', body: 'b' }),
+    () => client.push.register(1, { device_token: 'd', device_type: 'ios' }),
+    () => client.functions.invoke(1, 'f'),
+  ]) {
+    await assert.rejects(call, (e: any) => e instanceof sdk.MoziaError && e.code === 'CLIENT_UNSUPPORTED' && e.status === 0);
+  }
+  assert.equal(calls.length, 0);
+  act(() => r.unmount());
+});
+
+test('requests through useMozia carry the app key and session; failures are typed MoziaErrors', async () => {
+  let client!: InstanceType<typeof sdk.Mozia>;
+  const Probe = () => { client = useMozia(); return null; };
+  const r = render(<MoziaProvider config={{ ...config, sessionToken: 'tok' }}><Probe /></MoziaProvider>);
+  await client.auth.me(1);
+  assert.equal(calls.at(-1)!.path, '/api/apps/1/auth/me');
+  assert.equal(calls.at(-1)!.headers['X-Mozia-App-Key'], 'mz_js_key');
+  assert.equal(calls.at(-1)!.headers['X-Mozia-Session-Token'], 'tok');
+
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () => ({
+      ok: false, status: 429, headers: { get: (k: string) => (k === 'Retry-After' ? '7' : null) },
+      json: async () => { throw new SyntaxError('Unexpected token <'); },
+    })) as unknown as typeof fetch;
+    await assert.rejects(() => client.records.query(1, 3), (e: any) =>
+      e instanceof sdk.MoziaError && e.status === 429 && e.code === 'RATE_LIMIT' && e.retryAfter === 7);
+    globalThis.fetch = (async () => { throw new TypeError('Network request failed'); }) as unknown as typeof fetch;
+    await assert.rejects(() => client.records.query(1, 3), (e: any) => e.code === 'NETWORK_ERROR' && e.status === 0);
+  } finally {
+    globalThis.fetch = original;
+  }
+  act(() => r.unmount());
+});
+
+test('remounting the provider starts a fresh client; the old subscription is released once', async () => {
+  const out: { state?: any } = {};
+  const r1 = render(<MoziaProvider config={config}><Harness out={out} onError={() => {}} /></MoziaProvider>);
+  await flush();
+  act(() => r1.unmount());
+  await flush();
+  const r2 = render(<MoziaProvider config={config}><Harness out={out} onError={() => {}} /></MoziaProvider>);
+  await flush();
+  assert.equal(calls.filter((c) => c.path.endsWith('/realtime/subscribe')).length, 2);
+  assert.equal(calls.filter((c) => c.path.endsWith('/realtime/unsubscribe')).length, 1);
+  assert.equal(FakePusher.all.length, 2);
+  assert.equal(FakePusher.all[0].disconnected, true, 'the first socket is closed');
+  assert.equal(FakePusher.all[1].disconnected, false);
+  act(() => r2.unmount());
+  await flush();
+  assert.equal(calls.filter((c) => c.path.endsWith('/realtime/unsubscribe')).length, 2);
 });
