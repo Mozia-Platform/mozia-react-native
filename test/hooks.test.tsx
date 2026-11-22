@@ -423,6 +423,17 @@ test('requests through useMozia carry the app key and session; failures are type
   act(() => r.unmount());
 });
 
+test('timeoutMs is part of the client identity: changing it gives consumers a new client', () => {
+  const clients: unknown[] = [];
+  const Probe = () => { clients.push(useMozia()); return null; };
+  const r = render(<MoziaProvider config={{ ...config, timeoutMs: 1000 }}><Probe /></MoziaProvider>);
+  act(() => r.update(<MoziaProvider config={{ ...config, timeoutMs: 1000 }}><Probe /></MoziaProvider>));
+  assert.equal(new Set(clients).size, 1, 'same values, same client');
+  act(() => r.update(<MoziaProvider config={{ ...config, timeoutMs: 5000 }}><Probe /></MoziaProvider>));
+  assert.equal(new Set(clients).size, 2, 'a new timeout must reach the client');
+  act(() => r.unmount());
+});
+
 test('remounting the provider starts a fresh client; the old subscription is released once', async () => {
   const out: { state?: any } = {};
   const r1 = render(<MoziaProvider config={config}><Harness out={out} onError={() => {}} /></MoziaProvider>);

@@ -24,6 +24,7 @@ export function MoziaProvider({ config, children }: MoziaProviderProps) {
     config.reverbHost,
     config.reverbPort,
     config.reverbSecure,
+    config.timeoutMs,
   ]);
 
   return (
