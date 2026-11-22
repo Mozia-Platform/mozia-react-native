@@ -1,45 +1,80 @@
-# @mozia/react-native on CircleCI (CIRCLECI-ADOPTION-01).
+# @mozia/react-native on CircleCI.
 #
-# A companion to GitHub Actions while it is unavailable (the organization's included
-# Actions allowance is exhausted). Nothing here publishes, and nothing replaces the
-# @mozia/js this package declares with some other version.
+# Nothing here publishes, tags or deploys, and nothing replaces the @mozia/js this package
+# declares with some other version. No job needs a secret or a cross-repository token.
 #
-# Two tiers, because @mozia/js 0.3.0 -- which this package needs once PR #1/#3 land -- is not
-# on any registry yet:
-# - Tier 1 `checks` (automatic, branches in the filter, no secrets): installs exactly what
-#   package.json and package-lock.json declare, from the public registry, then typecheck,
-#   tests (when the branch has them), package contents and a production audit. If the
-#   declared @mozia/js range does not exist on the registry, it stops and says so: that is
-#   the honest state, not something to paper over with an older published version.
-# - Tier 2 `sdk-from-source` (manual pipeline parameter + approval): builds @mozia/js from
-#   source at one pinned commit -- default ec3efd9..., the SDK-01 head React Native was
-#   verified against -- installs that tarball, and runs typecheck and tests against it.
-#   It reads MOZIA_JS_READ_TOKEN from the restricted context `mozia-js-read` (a fine-grained
-#   token: Contents read-only on mozia-js, nothing else). The token is never written to
-#   disk or printed; without it the job stops with a message.
+# Job status (configure branch protection to require ONLY the first):
+# - REQUIRED       rn-checks: installs exactly what package.json and package-lock.json declare,
+#                  from the public registry, then typecheck, the provider/hook suite (at least
+#                  23 tests, 0 failed/skipped/todo), the exact tarball file list and a
+#                  production audit. If the declared @mozia/js does not exist on the registry
+#                  it stops with BLOCKED: that is the honest state, not something to paper over
+#                  with an older published version.
+# - INFORMATIONAL  metro-bundle: packs this package, installs it into a fresh React Native
+#                  0.77.3 app (fixtures/metro-consumer) and builds android and ios release
+#                  bundles with Metro. A JavaScript bundle only: no native build, no device.
+#
+# Until @mozia/js 0.3.0 is published, both jobs stop at the registry gate. Pre-publication
+# verification is local and token-free: pack @mozia/js, then
+#   scripts/use-local-mozia-js.sh <mozia-js-0.3.0.tgz> && npm run typecheck && npm test
+#   scripts/metro-bundle-check.sh <mozia-react-native-0.2.0.tgz> <mozia-js-0.3.0.tgz>
+# (The former manual "sdk-from-source" tier, which cloned the private mozia-js with a
+# MOZIA_JS_READ_TOKEN that the GitHub workflow called MOZIA_SDK_READ_TOKEN, is removed: a
+# packed tarball tests exactly what npm will ship, and needs no token.)
+#
+# Node 24.12.0: the suite relies on node:test module mocking, which Node 22.18 does not apply
+# to the ESM import inside @mozia/js (the real pusher-js stays in place) and Node 20 lacks.
 #
 # Cost: Docker small (5 credits/min). No orbs, schedules or parallelism.
 
 version: 2.1
 
-parameters:
-  run_sdk_from_source:
-    type: boolean
-    default: false
-    description: Build @mozia/js from source at mozia_js_sha and test against it (manual + approval).
-  mozia_js_sha:
-    type: string
-    default: ec3efd96709f7af405456f2db65e5a20d0ebc747
-    description: Exact mozia-js commit (SDK-01 head). Move it only in a change that re-runs the tests.
-
-# Pinned exactly. Verified on Docker Hub (active, amd64) on 2026-11-14.
+# Pinned exactly. Verified on Docker Hub on 2026-11-22.
 executors:
   node:
     docker:
-      - image: cimg/node:22.23.4
+      - image: cimg/node:24.12.0
     resource_class: small
 
 commands:
+  registry-gate:
+    steps:
+      - run:
+          name: Is the declared @mozia/js on the registry, and does the lockfile agree?
+          command: |
+            set -euo pipefail
+            required=$(node -p 'require("./package.json").dependencies["@mozia/js"]')
+            found=$(npm view "@mozia/js@${required}" version 2>/dev/null | tail -1 || true)
+            if [ -z "$found" ]; then
+              echo "BLOCKED: @mozia/js ${required} is not on the registry, so nobody can install this"
+              echo "package as declared. This job does not substitute another version. Verify locally"
+              echo "against a packed @mozia/js with scripts/use-local-mozia-js.sh."
+              exit 1
+            fi
+            echo "@mozia/js ${required} resolves to ${found} on the registry"
+            locked=$(node -p 'const l=require("./package-lock.json"); (l.packages?.[""]?.dependencies ?? {})["@mozia/js"] ?? "absent"')
+            if [ "$locked" != "$required" ]; then
+              echo "BLOCKED: package-lock.json declares @mozia/js ${locked}, package.json ${required}."
+              echo "Regenerate the lockfile (strict peers) now that ${required} is published."
+              exit 1
+            fi
+            if grep -q '"resolved": "file:' package-lock.json; then
+              echo "package-lock.json records a file: path; it must resolve from the registry."; exit 1
+            fi
+
+  npm-ci:
+    steps:
+      - restore_cache:
+          keys:
+            - npm-v2-node24.12.0-{{ checksum "package-lock.json" }}
+      - run:
+          name: npm ci (from package-lock.json, strict peers)
+          command: npm_config_legacy_peer_deps=false npm ci --no-audit --no-fund
+      - save_cache:
+          key: npm-v2-node24.12.0-{{ checksum "package-lock.json" }}
+          paths:
+            - ~/.npm
+
   record-environment:
     steps:
       - run:
@@ -59,72 +94,45 @@ commands:
               echo "@mozia/js:  declared $(node -p 'require("./package.json").dependencies["@mozia/js"]'), installed $(node -p 'try{require("./node_modules/@mozia/js/package.json").version}catch{"(not installed)"}')"
             } | tee test-results/environment.txt
 
-  typecheck-and-tests:
+jobs:
+  # REQUIRED: the package exactly as declared, from the public registry.
+  rn-checks:
+    executor: node
     steps:
+      - checkout
+      - registry-gate
+      - npm-ci
+      - record-environment
       - run:
           name: TypeScript (npm run typecheck)
           command: npm run typecheck
       - run:
-          name: Tests (npm test, when this branch has a suite)
+          name: Provider and hook suite (npm test)
           command: |
             set -uo pipefail
             mkdir -p test-results/node
-            if ! node -e 'process.exit(require("./package.json").scripts?.test ? 0 : 1)'; then
-              echo "No test script on this branch (main before PR #1/#3 has none). Typecheck is the only check." | tee test-results/tests.txt
-              exit 0
-            fi
             NODE_OPTIONS="--test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/node/junit.xml" \
               npm test 2>&1 | tee test-results/tests.txt
             status=${PIPESTATUS[0]}
             [ $status -eq 0 ] || exit $status
             n() { awk -v k="# $1" 'index($0, k" ")==1 {print $3}' test-results/tests.txt | tail -1; }
-            tests=$(n tests); fail=$(n fail); skipped=$(n skipped); todo=$(n todo)
-            echo "tests=${tests:-?} fail=${fail:-?} skipped=${skipped:-?} todo=${todo:-?}" | tee test-results/summary.txt
-            # SDK-02 has 17; a suite that shrinks or skips is a failure, not a pass.
-            [ -n "$tests" ] && [ "$tests" -ge 17 ] && [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ] && [ "$todo" -eq 0 ] \
-              || { echo "expected at least 17 tests, none failed, skipped or todo"; exit 1; }
-
-jobs:
-  # Tier 1: the package exactly as declared, from the public registry.
-  rn-checks:
-    executor: node
-    steps:
-      - checkout
-      - run:
-          name: Is the declared @mozia/js on the registry?
-          command: |
-            set -euo pipefail
-            required=$(node -p 'require("./package.json").dependencies["@mozia/js"]')
-            found=$(npm view "@mozia/js@${required}" version 2>/dev/null | tail -1 || true)
-            if [ -z "$found" ]; then
-              echo "BLOCKED: @mozia/js ${required} is not on the registry, so nobody can install this package"
-              echo "as declared. This job does not substitute another version. Use the manual"
-              echo "sdk-from-source tier (run_sdk_from_source=true) for source-built verification."
-              exit 1
-            fi
-            echo "@mozia/js ${required} resolves to ${found} on the registry"
-      - restore_cache:
-          keys:
-            - npm-v1-node22.23.4-{{ checksum "package-lock.json" }}
-      - run:
-          name: npm ci (from package-lock.json)
-          command: npm ci --no-audit --no-fund
-      - save_cache:
-          key: npm-v1-node22.23.4-{{ checksum "package-lock.json" }}
-          paths:
-            - ~/.npm
-      - record-environment
-      - typecheck-and-tests
+            tests=$(n tests); fail=$(n fail); skipped=$(n skipped); todo=$(n todo); cancelled=$(n cancelled)
+            echo "tests=${tests:-?} fail=${fail:-?} skipped=${skipped:-?} todo=${todo:-?} cancelled=${cancelled:-?}" | tee test-results/summary.txt
+            # A suite that shrinks or skips is a failure, not a pass.
+            [ -n "$tests" ] && [ "$tests" -ge 23 ] && [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ] && [ "$todo" -eq 0 ] && [ "${cancelled:-0}" -eq 0 ] \
+              || { echo "expected at least 23 tests, none failed, skipped, todo or cancelled"; exit 1; }
       - run:
           name: Package contents (npm pack) and production audit
           command: |
             set -euo pipefail
             mkdir -p test-results/pack
             npm pack --pack-destination test-results/pack --silent > /dev/null
-            tar -tzf test-results/pack/*.tgz | sort | tee test-results/pack/contents.txt
-            for f in package/package.json package/LICENSE package/README.md package/src/index.ts; do
-              grep -qx "$f" test-results/pack/contents.txt || { echo "missing from the tarball: $f"; exit 1; }
-            done
+            tar -tzf test-results/pack/*.tgz | LC_ALL=C sort | tee test-results/pack/contents.txt
+            printf '%s\n' package/CHANGELOG.md package/LICENSE package/NOTICE package/README.md package/package.json \
+              package/src/MoziaProvider.tsx package/src/index.ts package/src/useLiveQuery.ts \
+              | LC_ALL=C sort > test-results/pack/expected.txt
+            diff -u test-results/pack/expected.txt test-results/pack/contents.txt \
+              || { echo "the tarball must contain exactly the files above"; exit 1; }
             npm audit --omit=dev --audit-level=low
       - store_test_results:
           path: test-results/node
@@ -132,81 +140,36 @@ jobs:
           path: test-results
           destination: rn-checks
 
-  # Tier 2: @mozia/js built from source at the pinned commit (as SDK-02's GitHub workflow).
-  sdk-from-source:
+  # INFORMATIONAL: a fresh React Native app bundles this package with Metro.
+  metro-bundle:
     executor: node
     steps:
       - checkout
+      - registry-gate
       - run:
-          name: Read-only access to mozia-js, at the pinned commit
+          name: Pack this package
           command: |
             set -euo pipefail
-            JS_DIR="$HOME/mozia-js"
-            if [ -z "${MOZIA_JS_READ_TOKEN:-}" ]; then
-              echo "MOZIA_JS_READ_TOKEN is not available. Attach the restricted context 'mozia-js-read'"
-              echo "(a fine-grained token with Contents: read-only on Mozia-Platform/mozia-js). Nothing was run."
-              exit 1
-            fi
-            auth=$(printf 'x-access-token:%s' "$MOZIA_JS_READ_TOKEN" | base64 | tr -d '\n')
-            git init -q "$JS_DIR"
-            git -C "$JS_DIR" -c http.extraHeader="Authorization: Basic ${auth}" \
-              fetch -q --depth 1 https://github.com/Mozia-Platform/mozia-js.git << pipeline.parameters.mozia_js_sha >>
-            git -C "$JS_DIR" checkout -q FETCH_HEAD
-            test "$(git -C "$JS_DIR" rev-parse HEAD)" = "<< pipeline.parameters.mozia_js_sha >>"
-            echo "@mozia/js commit:  $(git -C "$JS_DIR" rev-parse HEAD)"
-            echo "@mozia/js version: $(node -p "require('${JS_DIR}/package.json').version")"
+            mkdir -p test-results/pack
+            npm pack --pack-destination test-results/pack --silent > /dev/null
       - run:
-          name: Build and pack @mozia/js from source
+          name: Metro bundles (android, ios) in fixtures/metro-consumer
+          no_output_timeout: 15m
           command: |
             set -euo pipefail
-            cd "$HOME/mozia-js"
-            npm ci --no-audit --no-fund
-            npm run build
-            npm pack --pack-destination "$HOME" --silent
-      - run:
-          name: The packed version is the one this package asks for
-          command: |
-            set -euo pipefail
-            tarball=$(ls "$HOME"/mozia-js-*.tgz)
-            packed=$(tar -xzOf "$tarball" package/package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
-            required=$(node -p 'require("./package.json").dependencies["@mozia/js"]')
-            echo "source-built: $packed"; echo "required:     $required"
-            if [ "$required" != "^$packed" ] && [ "$required" != "$packed" ] && [ "$required" != ">=$packed" ]; then
-              echo "source-built $packed is not the version $required names."; exit 1
-            fi
-      - run:
-          name: Install the source-built tarball (one install, devDependencies included)
-          command: |
-            set -euo pipefail
-            npm install --no-save --no-audit --no-fund "$(ls "$HOME"/mozia-js-*.tgz)"
-            echo "resolved @mozia/js: $(node -p 'require("./node_modules/@mozia/js/package.json").version')"
-      - record-environment
-      - typecheck-and-tests
-      - store_test_results:
-          path: test-results/node
+            bash scripts/metro-bundle-check.sh "$(ls test-results/pack/*.tgz)" "" "$HOME/metro-consumer" | tee test-results/metro.txt
       - store_artifacts:
           path: test-results
-          destination: sdk-from-source
+          destination: metro-bundle
 
 workflows:
   checks:
-    when:
-      not: << pipeline.parameters.run_sdk_from_source >>
     jobs:
-      - rn-checks:
+      - rn-checks: &checks-branches
           filters:
             branches:
               only:
                 - main
                 - develop
-                - /^(phase-0|fix|feat|chore|ci|security|brand|docs)\/.+/
-
-  sdk-from-source:
-    when: << pipeline.parameters.run_sdk_from_source >>
-    jobs:
-      - approve-sdk-from-source:
-          type: approval
-      - sdk-from-source:
-          context: mozia-js-read
-          requires:
-            - approve-sdk-from-source
+                - /^(phase-0|fix|feat|chore|ci|security|brand|docs|remediation)\/.+/
+      - metro-bundle: *checks-branches
