@@ -9,11 +9,10 @@ the **minor** version.
 below.
 
 **Release blockers — not test failures.** The source is verified (typecheck and `npm test`
-against `@mozia/js` built from source). What stands between it and a release is outside the
-code: `@mozia/js@0.3.0` must be published; this package's lockfile must then be regenerated (see
-Lockfile); the licensing decision (the README still says MIT, LICENSE and package.json say
-Apache-2.0); and GitHub Actions, which currently refuses to start jobs for billing reasons, so
-CI has not run this branch.
+against a locally packed `@mozia/js` 0.3.0, Node 24). What stands between it and a release is
+outside the code: `@mozia/js@0.3.0` must be published; this package's lockfile must then be
+regenerated (see Lockfile) and CI run from it; and the package has not been exercised on a
+device or emulator.
 
 ### Fixed
 
@@ -47,7 +46,7 @@ CI has not run this branch.
 
 ### Added
 
-- Provider and hook tests (`npm test`): 17 cases rendered with `react-test-renderer` against
+- Provider and hook tests (`npm test`): 23 cases (17 originally) rendered with `react-test-renderer` against
   the real `@mozia/js`, with only `fetch` and `pusher-js` replaced. They cover session
   propagation, callback freshness, resubscription, unmount and in-flight cancellation,
   StrictMode, readiness and outage recovery, and every failure path. Not a device or server test.
@@ -60,9 +59,37 @@ CI has not run this branch.
 - `UseLiveQueryOptions.onError`.
 - Exported types: `UseLiveQueryOptions`, `LiveQueryState`, `LiveQueryStatus`.
 
+### Breaking (from `@mozia/js` 0.3.0)
+
+- **Live queries need all four Reverb options** (`reverbKey`, `reverbHost`, `reverbPort`,
+  `reverbSecure`) on the provider `config`. Without them `useLiveQueryState` reports
+  `status: 'error'` with `REALTIME_NOT_CONFIGURED` and nothing is sent; `@mozia/js` no longer
+  invents a key (`'mozia'`) or port (6001).
+- **`push.*` and `functions.invoke` reject locally** with `CLIENT_UNSUPPORTED` (status `0`) and
+  send no request: they require a server key, which an app must never hold.
+- **Ids must be positive integers.** A slug or collection name where an id is expected rejects
+  with `INVALID_ARGUMENT` before any request.
+
 ### Changed
 
-- **`@mozia/js` dependency moves to `^0.3.0`** and the peer range to `>=0.3.0`. This is not
+- **`@mozia/js` is declared once, as a dependency `^0.3.0`.** It was also a peer dependency
+  (`>=0.3.0`); npm installs the dependency and treats the peer as satisfied by it ("Removing
+  peerDependencies.@mozia/js in favor of dependencies.@mozia/js"), and the open `>=` range would
+  have accepted a future breaking `0.4.0`. The move from `^0.2.0` is not cosmetic: npm's caret rule
+  for `0.x` means `^0.2.0` does **not** match `0.3.0`.
+- `MoziaProvider` rebuilds the client when `timeoutMs` changes (a new `@mozia/js` 0.3.0 option);
+  it was missing from the values the client is memoised on.
+- The `@mozia/js` 0.3.0 types `FileAcl`, `FileUploadOptions`, `RecordAcl`, `RecordFieldAccess`,
+  `RecordWriteOptions` and `DeleteResponse` are re-exported.
+- `NOTICE`, `author`, `repository`, `homepage`, `bugs`, `publishConfig.access` and a
+  `react-native` entry in `package.json`; the tarball ships `LICENSE` and `NOTICE`. `.nvmrc` pins
+  Node 24 for development.
+- The README names Mozia Core 1.0.0 (not the deleted `v1.0.0-rc1` tag) and has one availability
+  note instead of two.
+
+### Changed (earlier in 0.2.0)
+
+- **`@mozia/js` dependency moves to `^0.3.0`**. This is not
   cosmetic: npm's caret rule for `0.x` means `^0.2.0` does **not** match `0.3.0`, so without this
   change the package would keep resolving the published `0.2.0`, which has no `onError` and would
   leave channel denials silent.
@@ -72,13 +99,14 @@ CI has not run this branch.
 ### Lockfile
 
 `package-lock.json` still resolves `@mozia/js@0.2.0` and is **deliberately not regenerated**: it
-cannot be, because `0.3.0` is not on npm yet. Until it is, `npm ci` in this package fails with
-`notarget No matching version found for @mozia/js@^0.3.0`. Regenerate the lockfile as the first
-step after `@mozia/js@0.3.0` publishes, before this package is released.
+cannot be, because `0.3.0` is not on npm yet. Until it is, `npm ci` in this package fails (the
+lockfile is `main`'s: it predates `@mozia/js` 0.3.0 and the test dependencies). Regenerate it as
+the first step after `@mozia/js@0.3.0` publishes — with strict peer resolution
+(`npm_config_legacy_peer_deps=false`) and the Node/npm the CI image uses — before this package is
+released. The lockfile must never record a `file:` path.
 
-Neither `npm run typecheck` nor `npm test` can run from the lockfile until then: install the
-source-built `@mozia/js` tarball with `npm install --no-save`, as CI does. The `onError` cast
-that kept the typecheck passing against `0.2.0` is gone, since `0.2.0` is no longer accepted.
+Until then, `scripts/use-local-mozia-js.sh <mozia-js-0.3.0.tgz>` installs against a locally packed
+`@mozia/js` with `npm install --no-save`, which changes neither `package.json` nor the lockfile.
 
 ### Not breaking
 

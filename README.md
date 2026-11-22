@@ -13,21 +13,22 @@
 
 ---
 
-> **Availability.** **Not published to npm**, so `npm install @mozia/react-native` will not resolve. It also needs `@mozia/js`, whose newest published version is 0.2.0.
+> **Availability.** Version **0.2.0**, for Mozia Core 1.0.0. **Not published to npm yet**: `npm install @mozia/react-native` will not resolve, and it needs `@mozia/js` **0.3.0**, which is not on npm either (npm's newest is 0.2.0, which predates Core 1.0).
 
 Mozia React Native SDK for iOS and Android.
 
 ## Installation
 
-**Not published yet.** `@mozia/react-native` is on no registry, and it needs `@mozia/js@0.3.0`,
-which is not published either (npm's `0.2.0` predates the Mozia Core 1.0 contract). Until both
-are released, install them from source tarballs (`npm pack` in each repository):
+Until both packages are released, install them from source tarballs (`npm pack` in each
+repository):
 
 ```bash
 npm install ./mozia-js-0.3.0.tgz ./mozia-react-native-0.2.0.tgz @react-native-community/netinfo
 ```
 
-Requires Mozia Core 1.0 (`v1.0.0-rc1`), React 18 or later and React Native 0.72 or later.
+Requires Mozia Core 1.0.0, React 18 or later and React Native 0.72 or later. Development and
+the test suite use React 18.3.1 and React Native 0.77.3; other versions in that range are not
+tested.
 
 `@react-native-community/netinfo` is required. `@mozia/js` depends on `pusher-js`, and
 Metro resolves that to its React Native build, which imports netinfo. Without it the app
@@ -37,6 +38,7 @@ native module, so install it in your app rather than expecting a transitive copy
 ## Quick Start
 
 ```tsx
+import { useEffect } from 'react';
 import { MoziaProvider, useMozia } from '@mozia/react-native';
 
 function App() {
@@ -105,6 +107,11 @@ rebuild the client.
 >
 ```
 
+All four `reverb*` options are **required** for live queries: there is no default key, host,
+port or scheme that matches a Core deployment. Without them the hook reports `status: 'error'`
+with `error.code === 'REALTIME_NOT_CONFIGURED'` and sends nothing. Ask the server's operator
+for the values (the Reverb app key is public).
+
 ```tsx
 const { records, status, error } = useLiveQueryState(appId, 'posts', {
   where: { status: 'published' },
@@ -138,9 +145,41 @@ query to subscribe again.
 
 - `MoziaProvider`, `useMozia`, `useLiveQuery`, `useLiveQueryState`
 - `useMozia()` returns the `@mozia/js` client: auth, records, files and live queries, exactly
-  as documented there. `push` and `functions` are deprecated in `@mozia/js`: they are
-  server-side only and not available from an app.
+  as documented there. `config.timeoutMs` (optional) aborts a request with no answer in time.
+
+### Not available from an app in Core 1.0
+
+Push, installations and Cloud Functions require a server key and are not available to client
+SDKs in Mozia Core 1.0. `mozia.push.send`, `mozia.push.register` and `mozia.functions.invoke`
+remain for source compatibility but are deprecated: they reject immediately with a
+`MoziaError` coded `CLIENT_UNSUPPORTED` (status `0`) and send no request. Never ship a server
+key in an app to get around this; call those routes from your own server.
+
+### Errors
+
+Every failure is a `MoziaError` with `status`, `code`, `message`, `errors` and `retryAfter`
+(see `@mozia/js`). `status` is `0` when no HTTP answer was involved: `NETWORK_ERROR`,
+`TIMEOUT`, `CLIENT_UNSUPPORTED`, `REALTIME_NOT_CONFIGURED`, and `INVALID_ARGUMENT` for an app,
+collection, record or file id that is not a positive integer.
+
+### Files on React Native
+
+`mozia.files.upload` takes a `Blob` (or `File`), as in `@mozia/js`; it does not accept React
+Native's `{ uri, name, type }` form-data objects. Uploading and downloading files from a
+React Native app has **not been verified on a device or emulator** for this release.
+
+## Development
+
+The test suite needs Node 24 (`.nvmrc`); Node 22.18 has a `mock.module` defect that leaves the
+real `pusher-js` in place, and Node 20 cannot run it. Until `@mozia/js` 0.3.0 is on npm the
+lockfile cannot be regenerated and `npm ci` does not apply; install against a locally packed
+`@mozia/js` instead, which changes neither `package.json` nor the lockfile:
+
+```bash
+scripts/use-local-mozia-js.sh ../mozia-js/mozia-js-0.3.0.tgz
+npm run typecheck && npm test
+```
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
