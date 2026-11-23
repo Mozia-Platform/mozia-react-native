@@ -180,6 +180,11 @@ scripts/use-local-mozia-js.sh ../mozia-js/mozia-js-0.3.0.tgz
 npm run typecheck && npm test
 ```
 
+CI runs the same against `ci/prepublish/mozia-js-0.3.0.tgz`, a sha256-pinned copy of the
+`@mozia/js` 0.3.0 candidate that is removed once 0.3.0 is on npm. `scripts/metro-bundle-check.sh`
+also bundles a fresh React Native 0.77.3 app with Metro, compiles the bundles to Hermes bytecode
+and runs the SDK against React Native's own `URLSearchParams`.
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

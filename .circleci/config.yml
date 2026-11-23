@@ -11,13 +11,26 @@
 #                  it stops with BLOCKED: that is the honest state, not something to paper over
 #                  with an older published version.
 # - INFORMATIONAL  metro-bundle: packs this package, installs it into a fresh React Native
-#                  0.77.3 app (fixtures/metro-consumer) and builds android and ios release
-#                  bundles with Metro. A JavaScript bundle only: no native build, no device.
+#                  0.77.3 app (fixtures/metro-consumer), builds android and ios release
+#                  bundles with Metro, compiles both to Hermes bytecode with the hermesc React
+#                  Native ships, and runs the SDK's query building against React Native's own
+#                  URLSearchParams. No native build, no device, the bytecode is not executed.
 #
-# Until @mozia/js 0.3.0 is published, both jobs stop at the registry gate. Pre-publication
-# verification is local and token-free: pack @mozia/js, then
-#   scripts/use-local-mozia-js.sh <mozia-js-0.3.0.tgz> && npm run typecheck && npm test
-#   scripts/metro-bundle-check.sh <mozia-react-native-0.2.0.tgz> <mozia-js-0.3.0.tgz>
+# Until @mozia/js 0.3.0 is published, both jobs stop at the registry gate, on purpose.
+#
+# - PRE-PUBLICATION (TEMPORARY) prepublish-checks and prepublish-metro: the same checks as
+#                  rn-checks and metro-bundle, with @mozia/js taken from the release candidate
+#                  vendored at ci/prepublish/mozia-js-0.3.0.tgz instead of the registry. CI
+#                  cannot read the private mozia-js repository or its artifacts and needs no
+#                  credential for this: the tarball is `npm pack` of the mozia-js review branch
+#                  (commit in MOZIA_JS_PREPUBLISH_FROM), pinned by sha256 below, and installed
+#                  with `npm install --no-save` (scripts/use-local-mozia-js.sh), so package.json
+#                  and package-lock.json stay exactly as declared. They do not replace the
+#                  registry gate and do not make rn-checks pass. REMOVE ci/prepublish, the
+#                  node-prepublish executor and both prepublish jobs once @mozia/js 0.3.0 is on
+#                  npm (their first step fails if the published 0.3.0 differs from the candidate,
+#                  and says so when it is identical) and the lockfile is regenerated.
+#
 # (The former manual "sdk-from-source" tier, which cloned the private mozia-js with a
 # MOZIA_JS_READ_TOKEN that the GitHub workflow called MOZIA_SDK_READ_TOKEN, is removed: a
 # packed tarball tests exactly what npm will ship, and needs no token.)
@@ -35,6 +48,25 @@ executors:
     docker:
       - image: cimg/node:24.12.0
     resource_class: small
+  # Metro, a fresh React Native install and hermesc: medium (4 GB) rather than small (2 GB).
+  node-metro:
+    docker:
+      - image: cimg/node:24.12.0
+    resource_class: medium
+  # TEMPORARY, see the header: the vendored @mozia/js 0.3.0 candidate.
+  node-prepublish:
+    docker:
+      - image: cimg/node:24.12.0
+    resource_class: small
+    environment: &prepublish-env
+      MOZIA_JS_PREPUBLISH_TGZ: ci/prepublish/mozia-js-0.3.0.tgz
+      MOZIA_JS_PREPUBLISH_SHA256: b58225bd3891321bd8282ba429cdbf3e12a20102a8ac48d426255a66bf4a9693
+      MOZIA_JS_PREPUBLISH_FROM: Mozia-Platform/mozia-js fix/mozia-sdk-remediation-01 9fcf0ba
+  node-prepublish-metro:
+    docker:
+      - image: cimg/node:24.12.0
+    resource_class: medium
+    environment: *prepublish-env
 
 commands:
   registry-gate:
@@ -60,6 +92,34 @@ commands:
             fi
             if grep -q '"resolved": "file:' package-lock.json; then
               echo "package-lock.json records a file: path; it must resolve from the registry."; exit 1
+            fi
+
+  # TEMPORARY, see the header.
+  prepublish-mozia-js:
+    steps:
+      - run:
+          name: The vendored @mozia/js 0.3.0 candidate (sha256-pinned; temporary)
+          command: |
+            set -euo pipefail
+            tgz="$MOZIA_JS_PREPUBLISH_TGZ"
+            echo "${MOZIA_JS_PREPUBLISH_SHA256}  ${tgz}" | sha256sum -c -
+            meta=$(tar -xzOf "$tgz" package/package.json)
+            id=$(printf '%s' "$meta" | node -p 'const p=JSON.parse(require("fs").readFileSync(0,"utf8")); p.name+"@"+p.version')
+            [ "$id" = "@mozia/js@0.3.0" ] || { echo "the vendored tarball is $id, expected @mozia/js@0.3.0"; exit 1; }
+            echo "vendored candidate: $id, packed from ${MOZIA_JS_PREPUBLISH_FROM}"
+            published=$(npm view @mozia/js@0.3.0 dist.integrity 2>/dev/null || true)
+            if [ -z "$published" ]; then
+              echo "@mozia/js 0.3.0 is not on the registry: these jobs verify against the candidate."
+              exit 0
+            fi
+            vendored="sha512-$(openssl dgst -sha512 -binary "$tgz" | base64 -w0)"
+            if [ "$published" = "$vendored" ]; then
+              echo "NOTICE: @mozia/js 0.3.0 is published and identical to the vendored candidate."
+              echo "Regenerate package-lock.json, then remove ci/prepublish and the prepublish jobs."
+            else
+              echo "@mozia/js 0.3.0 on the registry ($published) is NOT the vendored candidate ($vendored)."
+              echo "These jobs would verify something nobody installs. Remove ci/prepublish and the prepublish jobs."
+              exit 1
             fi
 
   npm-ci:
@@ -94,15 +154,8 @@ commands:
               echo "@mozia/js:  declared $(node -p 'require("./package.json").dependencies["@mozia/js"]'), installed $(node -p 'try{require("./node_modules/@mozia/js/package.json").version}catch{"(not installed)"}')"
             } | tee test-results/environment.txt
 
-jobs:
-  # REQUIRED: the package exactly as declared, from the public registry.
-  rn-checks:
-    executor: node
+  provider-suite:
     steps:
-      - checkout
-      - registry-gate
-      - npm-ci
-      - record-environment
       - run:
           name: TypeScript (npm run typecheck)
           command: npm run typecheck
@@ -121,6 +174,9 @@ jobs:
             # A suite that shrinks or skips is a failure, not a pass.
             [ -n "$tests" ] && [ "$tests" -ge 23 ] && [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ] && [ "$todo" -eq 0 ] && [ "${cancelled:-0}" -eq 0 ] \
               || { echo "expected at least 23 tests, none failed, skipped, todo or cancelled"; exit 1; }
+
+  pack-and-audit:
+    steps:
       - run:
           name: Package contents (npm pack) and production audit
           command: |
@@ -134,6 +190,39 @@ jobs:
             diff -u test-results/pack/expected.txt test-results/pack/contents.txt \
               || { echo "the tarball must contain exactly the files above"; exit 1; }
             npm audit --omit=dev --audit-level=low
+
+  metro:
+    steps:
+      - run:
+          name: Pack this package
+          command: |
+            set -euo pipefail
+            mkdir -p test-results/pack
+            npm pack --pack-destination test-results/pack --silent > /dev/null
+      - run:
+          name: Metro bundles (android, ios), Hermes bytecode, React Native globals
+          no_output_timeout: 15m
+          command: |
+            set -euo pipefail
+            REQUIRE_HERMES=1 bash scripts/metro-bundle-check.sh "$(ls test-results/pack/*.tgz)" "${MOZIA_JS_PREPUBLISH_TGZ:-}" "$HOME/metro-consumer" 2>&1 | tee test-results/metro.txt
+      - run:
+          name: Keep the bundles and bytecode
+          when: always
+          command: |
+            mkdir -p test-results/out
+            cp "$HOME"/metro-consumer/out/* test-results/out/ 2>/dev/null || true
+
+jobs:
+  # REQUIRED: the package exactly as declared, from the public registry.
+  rn-checks:
+    executor: node
+    steps:
+      - checkout
+      - registry-gate
+      - npm-ci
+      - record-environment
+      - provider-suite
+      - pack-and-audit
       - store_test_results:
           path: test-results/node
       - store_artifacts:
@@ -142,25 +231,53 @@ jobs:
 
   # INFORMATIONAL: a fresh React Native app bundles this package with Metro.
   metro-bundle:
-    executor: node
+    executor: node-metro
     steps:
       - checkout
       - registry-gate
-      - run:
-          name: Pack this package
-          command: |
-            set -euo pipefail
-            mkdir -p test-results/pack
-            npm pack --pack-destination test-results/pack --silent > /dev/null
-      - run:
-          name: Metro bundles (android, ios) in fixtures/metro-consumer
-          no_output_timeout: 15m
-          command: |
-            set -euo pipefail
-            bash scripts/metro-bundle-check.sh "$(ls test-results/pack/*.tgz)" "" "$HOME/metro-consumer" | tee test-results/metro.txt
+      - metro
       - store_artifacts:
           path: test-results
           destination: metro-bundle
+
+  # PRE-PUBLICATION (TEMPORARY): rn-checks' install, typecheck, suite, pack and audit with the
+  # vendored @mozia/js candidate. package.json and package-lock.json are not changed (the
+  # install script refuses if they would be); the registry gate is not run here because it
+  # runs, and reports BLOCKED, in rn-checks.
+  prepublish-checks:
+    executor: node-prepublish
+    steps:
+      - checkout
+      - prepublish-mozia-js
+      - restore_cache:
+          keys:
+            - npm-prepublish-v1-{{ checksum "package-lock.json" }}-{{ checksum "ci/prepublish/mozia-js-0.3.0.tgz" }}
+      - run:
+          name: Install with the vendored candidate (npm install --no-save, strict peers)
+          command: bash scripts/use-local-mozia-js.sh "$MOZIA_JS_PREPUBLISH_TGZ"
+      - save_cache:
+          key: npm-prepublish-v1-{{ checksum "package-lock.json" }}-{{ checksum "ci/prepublish/mozia-js-0.3.0.tgz" }}
+          paths:
+            - ~/.npm
+      - record-environment
+      - provider-suite
+      - pack-and-audit
+      - store_test_results:
+          path: test-results/node
+      - store_artifacts:
+          path: test-results
+          destination: prepublish-checks
+
+  # PRE-PUBLICATION (TEMPORARY): metro-bundle with the vendored @mozia/js candidate.
+  prepublish-metro:
+    executor: node-prepublish-metro
+    steps:
+      - checkout
+      - prepublish-mozia-js
+      - metro
+      - store_artifacts:
+          path: test-results
+          destination: prepublish-metro
 
 workflows:
   checks:
@@ -173,3 +290,5 @@ workflows:
                 - develop
                 - /^(phase-0|fix|feat|chore|ci|security|brand|docs|remediation)\/.+/
       - metro-bundle: *checks-branches
+      - prepublish-checks: *checks-branches
+      - prepublish-metro: *checks-branches

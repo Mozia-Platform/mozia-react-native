@@ -9,6 +9,8 @@
 # declaring "@mozia/js": "^0.3.0") nor package-lock.json, so nothing committed ever points at
 # a file: path. Once 0.3.0 is on npm, regenerate the lockfile and use `npm ci` instead.
 set -euo pipefail
+# sha256sum on Linux, shasum on macOS.
+sha256() { if command -v sha256sum > /dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 tarball=$(cd "$(dirname "${1:?path to mozia-js-0.3.0.tgz}")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")/.."
 
@@ -18,10 +20,10 @@ case "$version" in
   *) echo "expected an @mozia/js 0.3.x tarball, got $version" >&2; exit 1 ;;
 esac
 
-before=$(shasum -a 256 package.json package-lock.json)
+before=$(sha256 package.json package-lock.json)
 npm_config_legacy_peer_deps=false npm install --no-save --no-audit --no-fund "$tarball"
-after=$(shasum -a 256 package.json package-lock.json)
+after=$(sha256 package.json package-lock.json)
 [ "$before" = "$after" ] || { echo "package.json or package-lock.json changed; refusing" >&2; exit 1; }
 
 installed=$(node -p 'require("./node_modules/@mozia/js/package.json").version')
-echo "installed @mozia/js $installed from $tarball (sha256 $(shasum -a 256 "$tarball" | cut -c1-64)); package.json and lockfile unchanged"
+echo "installed @mozia/js $installed from $tarball (sha256 $(sha256 "$tarball" | cut -c1-64)); package.json and lockfile unchanged"

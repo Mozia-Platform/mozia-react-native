@@ -16,6 +16,13 @@ device or emulator.
 
 ### Fixed
 
+- **`records.query` with parameters works on React Native** (with the `@mozia/js` 0.3.0
+  candidate). React Native's global `URLSearchParams` is a partial class whose `set()` throws
+  `URLSearchParams.set is not implemented`, and `@mozia/js` used `set()`: every
+  `mozia.records.query()` with `where`, `order`, `limit`, `skip`, `cursor` or `includeTotal` threw
+  in an app. The unit suite runs on Node's complete `URLSearchParams` and could not see it; the
+  Metro check now runs the SDK against React Native 0.77.3's own class
+  (`fixtures/metro-consumer/rn-globals-check.js`).
 - **A refused live-query subscription no longer looks like an empty collection.** `useLiveQuery`
   had no `.catch()` and `UseLiveQueryOptions` had no error channel, so a failure became an
   unhandled rejection and the hook returned `[]` forever. It now reports through `onError`, or
@@ -107,6 +114,10 @@ released. The lockfile must never record a `file:` path.
 
 Until then, `scripts/use-local-mozia-js.sh <mozia-js-0.3.0.tgz>` installs against a locally packed
 `@mozia/js` with `npm install --no-save`, which changes neither `package.json` nor the lockfile.
+CI does the same with `ci/prepublish/mozia-js-0.3.0.tgz`, the `@mozia/js` 0.3.0 release candidate
+packed from the mozia-js review branch and pinned by sha256 in `.circleci/config.yml`
+(`prepublish-checks`, `prepublish-metro`). It is **temporary**: remove it and those jobs once
+`0.3.0` is on npm and the lockfile is regenerated. It is never part of the published package.
 
 ### Not breaking
 
