@@ -8,11 +8,21 @@ the **minor** version.
 **Not published.** Requires `@mozia/js@0.3.0`, which is itself unpublished — see the release order
 below.
 
-**Release blockers — not test failures.** The source is verified (typecheck and `npm test`
-against a locally packed `@mozia/js` 0.3.0, Node 24). What stands between it and a release is
-outside the code: `@mozia/js@0.3.0` must be published; this package's lockfile must then be
-regenerated (see Lockfile) and CI run from it; and the package has not been exercised on a
-device or emulator.
+**Release blockers.** The source is verified (typecheck and `npm test` against a locally packed
+`@mozia/js` 0.3.0, Node 24), and a release app runs it on an Android emulator against Core 1.0.0
+(CI workflow `android-app`). What stands between it and a release:
+
+- **Live queries do not work in a React Native app with the `@mozia/js` 0.3.0 candidate.** On the
+  emulator every subscription fails with `TypeError: constructor is not callable`. `@mozia/js`
+  loads pusher-js with `import("pusher-js").then((m) => m.default)`; pusher-js 8.5.0 and later
+  (8.6.0 is what `^8.4.0` installs) ship a React Native build whose exports are `{ Pusher }`, so
+  under Metro `m.default` is that object, not the class. It must be fixed in `@mozia/js` (take
+  `m.default` when it is a function, else `m.default?.Pusher ?? m.Pusher`); with that one line
+  changed, subscribe, event delivery and release on unmount pass on the emulator. Node is not
+  affected (pusher-js's Node build is the class).
+- `@mozia/js@0.3.0` must be published; this package's lockfile must then be regenerated (see
+  Lockfile) and CI run from it.
+- Not run on iOS (simulator or device).
 
 ### Fixed
 

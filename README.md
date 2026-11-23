@@ -93,6 +93,11 @@ rebuild the client.
 
 ## Live queries (Beta)
 
+> **Known issue (0.2.0 candidate):** with `@mozia/js` 0.3.0 as it stands, a live query fails in a
+> React Native app with `TypeError: constructor is not callable` (the hook reports `status: 'error'`):
+> pusher-js 8.5+ changed the exports of its React Native build. A fix in `@mozia/js` is required;
+> see the CHANGELOG.
+
 ```tsx
 <MoziaProvider
   config={{
