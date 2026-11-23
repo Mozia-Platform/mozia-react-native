@@ -86,8 +86,8 @@ executors:
     resource_class: small
     environment: &prepublish-env
       MOZIA_JS_PREPUBLISH_TGZ: ci/prepublish/mozia-js-0.3.0.tgz
-      MOZIA_JS_PREPUBLISH_SHA256: b58225bd3891321bd8282ba429cdbf3e12a20102a8ac48d426255a66bf4a9693
-      MOZIA_JS_PREPUBLISH_FROM: Mozia-Platform/mozia-js fix/mozia-sdk-remediation-01 9fcf0ba
+      MOZIA_JS_PREPUBLISH_SHA256: dddb8e75a0aa15b4d82bdfb6f67b6ae66bd7c293089e241844f4d4de5a31e8e2
+      MOZIA_JS_PREPUBLISH_FROM: Mozia-Platform/mozia-js fix/mozia-sdk-remediation-01 863e1d8
   node-prepublish-metro:
     docker:
       - image: cimg/node:24.12.0
@@ -101,8 +101,8 @@ executors:
     resource_class: large
     environment:
       MOZIA_JS_PREPUBLISH_TGZ: ci/prepublish/mozia-js-0.3.0.tgz
-      MOZIA_JS_PREPUBLISH_SHA256: b58225bd3891321bd8282ba429cdbf3e12a20102a8ac48d426255a66bf4a9693
-      MOZIA_JS_PREPUBLISH_FROM: Mozia-Platform/mozia-js fix/mozia-sdk-remediation-01 9fcf0ba
+      MOZIA_JS_PREPUBLISH_SHA256: dddb8e75a0aa15b4d82bdfb6f67b6ae66bd7c293089e241844f4d4de5a31e8e2
+      MOZIA_JS_PREPUBLISH_FROM: Mozia-Platform/mozia-js fix/mozia-sdk-remediation-01 863e1d8
       SYSTEM_IMAGE: system-images;android-35;google_apis;x86_64
       CORE_DIR: /home/circleci/mozia-core
       MOZIA_CORE_URL: http://127.0.0.1:18149
