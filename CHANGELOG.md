@@ -9,20 +9,19 @@ the **minor** version.
 below.
 
 **Release blockers.** The source is verified (typecheck and `npm test` against a locally packed
-`@mozia/js` 0.3.0, Node 24), and a release app runs it on an Android emulator against Core 1.0.0
-(CI workflow `android-app`). What stands between it and a release:
+`@mozia/js` 0.3.0, Node 24), and a release app runs it on an Android emulator against Core 1.0.0:
+CI workflow `android-app`, 19/19 in-app steps including live queries, plus the Node live suite.
+What stands between it and a release:
 
-- **Live queries do not work in a React Native app with the `@mozia/js` 0.3.0 candidate.** On the
-  emulator every subscription fails with `TypeError: constructor is not callable`. `@mozia/js`
-  loads pusher-js with `import("pusher-js").then((m) => m.default)`; pusher-js 8.5.0 and later
-  (8.6.0 is what `^8.4.0` installs) ship a React Native build whose exports are `{ Pusher }`, so
-  under Metro `m.default` is that object, not the class. It must be fixed in `@mozia/js` (take
-  `m.default` when it is a function, else `m.default?.Pusher ?? m.Pusher`); with that one line
-  changed, subscribe, event delivery and release on unmount pass on the emulator. Node is not
-  affected (pusher-js's Node build is the class).
-- `@mozia/js@0.3.0` must be published; this package's lockfile must then be regenerated (see
-  Lockfile) and CI run from it.
+- `@mozia/js@0.3.0` must be published, and its content must be the candidate this was verified
+  with (mozia-js `863e1d8`); this package's lockfile must then be regenerated (see Lockfile) and CI
+  run from it.
 - Not run on iOS (simulator or device).
+
+Live queries in a React Native app needed a fix in `@mozia/js` (mozia-js `ee9346f`, in the
+`863e1d8` candidate): it took `m.default` of `import("pusher-js")`, and pusher-js 8.5+ ships a
+React Native build exporting `{ Pusher }`, so on the emulator every subscription failed with
+`TypeError: constructor is not callable`. Found by the emulator run.
 
 ### Fixed
 
