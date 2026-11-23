@@ -31,6 +31,20 @@
 #                  npm (their first step fails if the published 0.3.0 differs from the candidate,
 #                  and says so when it is identical) and the lockfile is regenerated.
 #
+# - MANUAL         android-app (workflow `android-app`, pipeline parameter run_android_app=true AND
+#                  an approval; never on a push): a REAL React Native 0.77.3 app
+#                  (fixtures/android-app, the official template's android/ project, New
+#                  Architecture, Hermes) built as a release APK with the JS compiled to Hermes
+#                  bytecode and embedded, installed on an x86_64 emulator on CircleCI's Android
+#                  machine image, and run against a disposable Mozia Core 1.0.0 on PostgreSQL 16
+#                  started inside the same job (reached from the emulator through `adb reverse`).
+#                  The app reports every step to a host harness (results.json, JUnit, logcat);
+#                  the job fails unless every required step passed. Then the Node live hooks
+#                  suite (test/live) against the same Core. Needs the restricted context
+#                  `mozia-core-read` (read-only deploy key for Mozia-Platform/mozia-core, used
+#                  for the clone and deleted right after). @mozia/js is the vendored candidate
+#                  until 0.3.0 is published, as in the prepublish jobs.
+#
 # (The former manual "sdk-from-source" tier, which cloned the private mozia-js with a
 # MOZIA_JS_READ_TOKEN that the GitHub workflow called MOZIA_SDK_READ_TOKEN, is removed: a
 # packed tarball tests exactly what npm will ship, and needs no token.)
@@ -38,9 +52,21 @@
 # Node 24.12.0: the suite relies on node:test module mocking, which Node 22.18 does not apply
 # to the ESM import inside @mozia/js (the real pusher-js stays in place) and Node 20 lacks.
 #
-# Cost: Docker small (5 credits/min). No orbs, schedules or parallelism.
+# Cost: Docker small (5 credits/min); android-app is an Android machine, large, about 20-30
+# minutes, and only on demand. No orbs, schedules or parallelism.
 
 version: 2.1
+
+parameters:
+  run_android_app:
+    type: boolean
+    default: false
+    description: Run the React Native app on an Android emulator against a disposable Core (manual pipeline + approval).
+  core_sha:
+    type: string
+    # Mozia-Platform/mozia-core main = the Core 1.0.0 candidate.
+    default: 3fd73f4da3985c2c58a77a368c12f2d37638c1ef
+    description: Exact mozia-core commit to run the app against.
 
 # Pinned exactly. Verified on Docker Hub on 2026-11-22.
 executors:
@@ -67,6 +93,21 @@ executors:
       - image: cimg/node:24.12.0
     resource_class: medium
     environment: *prepublish-env
+  # Verified on circleci.com/developer/machine/image/android on 2026-11-23 (latest tag). KVM for
+  # the emulator; large (4 vCPU, 15 GB) for Gradle, the emulator and Core side by side.
+  android-machine:
+    machine:
+      image: android:2026.10.1
+    resource_class: large
+    environment:
+      MOZIA_JS_PREPUBLISH_TGZ: ci/prepublish/mozia-js-0.3.0.tgz
+      MOZIA_JS_PREPUBLISH_SHA256: b58225bd3891321bd8282ba429cdbf3e12a20102a8ac48d426255a66bf4a9693
+      MOZIA_JS_PREPUBLISH_FROM: Mozia-Platform/mozia-js fix/mozia-sdk-remediation-01 9fcf0ba
+      SYSTEM_IMAGE: system-images;android-35;google_apis;x86_64
+      CORE_DIR: /home/circleci/mozia-core
+      MOZIA_CORE_URL: http://127.0.0.1:18149
+      MOZIA_REVERB_PORT: "18199"
+      MOZIA_REVERB_KEY: mozrne2e
 
 commands:
   registry-gate:
@@ -358,8 +399,189 @@ jobs:
           path: test-results
           destination: prepublish-metro
 
+  # MANUAL (run_android_app=true + approval): the app on an emulator against a disposable Core.
+  android-app:
+    executor: android-machine
+    steps:
+      - checkout
+      - run:
+          name: Node.js 24.12.0 (pinned, checksum-verified)
+          command: |
+            set -euo pipefail
+            curl -fsSLo /tmp/node.tar.gz https://nodejs.org/dist/v24.12.0/node-v24.12.0-linux-x64.tar.gz
+            echo "6159227e0af7d7c3c6bb2fa900452b04a6cb8841a702a79acc613209d70b04d0  /tmp/node.tar.gz" | sha256sum -c -
+            sudo mkdir -p /opt/node24
+            sudo tar -xzf /tmp/node.tar.gz -C /opt/node24 --strip-components=1
+            echo 'export PATH=/opt/node24/bin:$PATH' >> "$BASH_ENV"
+            /opt/node24/bin/node --version
+      - prepublish-mozia-js
+      - run:
+          name: SDK tools on the PATH, KVM, the system image and the AVD
+          command: |
+            set -eu
+            sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+            test -n "$sdk" || { echo "neither ANDROID_HOME nor ANDROID_SDK_ROOT is set"; exit 1; }
+            echo "export PATH=\"$sdk/cmdline-tools/latest/bin:$sdk/emulator:$sdk/platform-tools:\$PATH\"" >> "$BASH_ENV"
+            export PATH="$sdk/cmdline-tools/latest/bin:$sdk/emulator:$sdk/platform-tools:$PATH"
+            echo "android sdk: $sdk; node $(node --version)"
+            ls -l /dev/kvm
+            # pipefail off for the licence answers: `yes` dies of SIGPIPE once sdkmanager stops
+            # reading. Only sdkmanager's status counts.
+            set +o pipefail
+            yes | sdkmanager --install "$SYSTEM_IMAGE" > /tmp/sdkmanager.log
+            yes | sdkmanager --licenses > /dev/null
+            set -o pipefail
+            tail -3 /tmp/sdkmanager.log
+            avdmanager create avd --force -n e2e -k "$SYSTEM_IMAGE" \<<< no
+            emulator -accel-check
+      - run:
+          name: Boot the emulator
+          background: true
+          command: |
+            emulator -avd e2e -no-window -no-audio -no-boot-anim -no-snapshot \
+              -gpu swiftshader_indirect -camera-back none -camera-front none -memory 3072 \
+              > /tmp/emulator.log 2>&1
+      - run:
+          name: PostgreSQL 16 (throwaway container on this machine)
+          command: |
+            set -euo pipefail
+            docker run -d --name pg16 --network host \
+              -e POSTGRES_USER=mozq -e POSTGRES_PASSWORD=ci-disposable -e POSTGRES_DB=mozq_rn \
+              cimg/postgres:16.15 > /dev/null
+            for _ in $(seq 1 60); do docker exec pg16 pg_isready -h 127.0.0.1 -U mozq -q && break; sleep 1; done
+            docker exec pg16 pg_isready -h 127.0.0.1 -U mozq
+      - run:
+          name: Read-only checkout of mozia-core (deploy key from the mozia-core-read context)
+          command: |
+            set -euo pipefail
+            if [ -z "${MOZIA_CORE_DEPLOY_KEY_B64:-}" ]; then
+              echo "MOZIA_CORE_DEPLOY_KEY_B64 is not available. Attach the restricted context 'mozia-core-read'. Nothing was run."
+              exit 1
+            fi
+            CORE_SHA=<< pipeline.parameters.core_sha >>
+            install -d -m 700 ~/.ssh
+            printf '%s' "$MOZIA_CORE_DEPLOY_KEY_B64" | base64 -d > ~/.ssh/mozia_core_ro
+            chmod 600 ~/.ssh/mozia_core_ro
+            # GitHub's published ed25519 host key (docs.github.com "GitHub's SSH key fingerprints")
+            echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >> ~/.ssh/known_hosts
+            GIT_SSH_COMMAND='ssh -i ~/.ssh/mozia_core_ro -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes' \
+              git clone --quiet --no-tags git@github.com:Mozia-Platform/mozia-core.git "$CORE_DIR"
+            git -C "$CORE_DIR" checkout --quiet "$CORE_SHA"
+            rm -f ~/.ssh/mozia_core_ro
+            test "$(git -C "$CORE_DIR" rev-parse HEAD)" = "$CORE_SHA"
+            echo "mozia-core at $(git -C "$CORE_DIR" rev-parse HEAD)"
+      - run:
+          name: Core 1.0.0 in cimg/php:8.4.27 (composer install, throwaway .env, migrate, serve, Reverb, worker)
+          no_output_timeout: 15m
+          command: |
+            set -euo pipefail
+            docker run -d --name core --network host -u root -e COMPOSER_ALLOW_SUPERUSER=1 \
+              -v "$CORE_DIR:/core" -w /core cimg/php:8.4.27 sleep infinity > /dev/null
+            docker exec core php -r 'echo "php ", PHP_VERSION, ", pdo_pgsql ", extension_loaded("pdo_pgsql") ? "yes" : "NO", "\n";'
+            docker exec core composer install --no-interaction --prefer-dist --no-progress
+            docker exec core bash -c '
+              set -euo pipefail
+              cp .env.example .env
+              php artisan key:generate --no-interaction
+              {
+                echo "APP_ENV=local"; echo "APP_DEBUG=false"; echo "APP_URL=${0}"
+                echo "DB_CONNECTION=pgsql"; echo "DB_HOST=127.0.0.1"; echo "DB_PORT=5432"
+                echo "DB_DATABASE=mozq_rn"; echo "DB_USERNAME=mozq"; echo "DB_PASSWORD=ci-disposable"
+                echo "CACHE_STORE=file"; echo "SESSION_DRIVER=file"; echo "QUEUE_CONNECTION=database"
+                echo "MOZIA_REGISTRATION_ENABLED=true"; echo "MOZIA_REGISTRATION_PER_MINUTE=100"
+                echo "REVERB_APP_ID=mozrne2e"; echo "REVERB_APP_KEY=${1}"; echo "REVERB_APP_SECRET=$(php -r "echo bin2hex(random_bytes(24));")"
+                echo "REVERB_HOST=127.0.0.1"; echo "REVERB_PORT=${2}"; echo "REVERB_SCHEME=http"
+                echo "REVERB_SERVER_HOST=127.0.0.1"; echo "REVERB_SERVER_PORT=${2}"; echo "REVERB_SCALING_ENABLED=false"
+                echo "BROADCAST_CONNECTION=reverb"
+              } >> .env
+              php artisan migrate --force --no-interaction
+            ' "$MOZIA_CORE_URL" "$MOZIA_REVERB_KEY" "$MOZIA_REVERB_PORT"
+            port=${MOZIA_CORE_URL##*:}
+            docker exec -d core bash -c "PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port=$port --no-reload > storage/logs/serve.out 2>&1"
+            docker exec -d core bash -c "php artisan reverb:start --host=127.0.0.1 --port=$MOZIA_REVERB_PORT > storage/logs/reverb.out 2>&1"
+            docker exec -d core bash -c "php artisan queue:work database --queue=realtime,default --sleep=1 --tries=1 > storage/logs/worker.out 2>&1"
+            for _ in $(seq 1 60); do
+              curl -fs -o /dev/null "$MOZIA_CORE_URL/up" && (exec 3<>"/dev/tcp/127.0.0.1/$MOZIA_REVERB_PORT") 2>/dev/null && break
+              sleep 1
+            done
+            curl -fsS -o /dev/null -w "core http %{http_code}\n" "$MOZIA_CORE_URL/up"
+            (exec 3<>"/dev/tcp/127.0.0.1/$MOZIA_REVERB_PORT") && echo "reverb listening on $MOZIA_REVERB_PORT"
+      - run:
+          name: Build the release APK (React Native 0.77.3, Hermes, bundle embedded)
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            umask 022
+            mkdir -p test-results/pack test-results/android-app
+            npm pack --pack-destination test-results/pack --silent > /dev/null
+            bash scripts/android-app-e2e.sh build "$(ls test-results/pack/*.tgz)" "$MOZIA_JS_PREPUBLISH_TGZ" "$HOME/android-app" 2>&1 \
+              | tee test-results/android-app/build.log
+            cp "$HOME/android-app/apk-contents.txt" test-results/android-app/
+      - run:
+          name: Wait for the emulator (10 minutes at most)
+          command: |
+            set -euo pipefail
+            timeout 600 adb wait-for-device
+            booted=""
+            for _ in $(seq 1 120); do
+              booted=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+              [ "$booted" = 1 ] && break
+              sleep 5
+            done
+            [ "$booted" = 1 ] || { echo "emulator did not boot"; tail -50 /tmp/emulator.log; exit 1; }
+            timeout 300 bash -c 'until adb shell pm path android > /dev/null 2>&1; do sleep 2; done'
+            adb shell input keyevent 82 || true
+            echo "booted: API $(adb shell getprop ro.build.version.sdk | tr -d '\r'), $(adb shell getprop ro.build.fingerprint | tr -d '\r')"
+      - run:
+          name: The app on the emulator against Core (every required step must pass)
+          no_output_timeout: 15m
+          command: |
+            set -euo pipefail
+            bash scripts/android-app-e2e.sh run "$HOME/android-app" test-results/android-app
+      - run:
+          name: Node live hooks suite (test/live) against the same Core
+          when: always
+          no_output_timeout: 10m
+          command: |
+            set -uo pipefail
+            curl -fs -o /dev/null "$MOZIA_CORE_URL/up" || { echo "Core is not up; the Node live suite cannot run"; exit 1; }
+            bash scripts/use-local-mozia-js.sh "$MOZIA_JS_PREPUBLISH_TGZ" || exit 1
+            mkdir -p test-results/node-live
+            MOZIA_LIVE_URL="$MOZIA_CORE_URL" MOZIA_LIVE_REVERB_PORT="$MOZIA_REVERB_PORT" MOZIA_LIVE_REVERB_KEY="$MOZIA_REVERB_KEY" \
+            NODE_OPTIONS="--test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/node-live/junit.xml" \
+              npm run test:live 2>&1 | tee test-results/node-live/tests.txt
+            status=${PIPESTATUS[0]}
+            [ $status -eq 0 ] || exit $status
+            n() { awk -v k="# $1" 'index($0, k" ")==1 {print $3}' test-results/node-live/tests.txt | tail -1; }
+            tests=$(n tests); fail=$(n fail); skipped=$(n skipped); todo=$(n todo); cancelled=$(n cancelled)
+            echo "tests=${tests:-?} fail=${fail:-?} skipped=${skipped:-?} todo=${todo:-?} cancelled=${cancelled:-?}" | tee test-results/node-live/summary.txt
+            [ "${tests:-0}" -ge 3 ] && [ "${fail:-1}" -eq 0 ] && [ "${skipped:-1}" -eq 0 ] && [ "${todo:-1}" -eq 0 ] && [ "${cancelled:-1}" -eq 0 ] \
+              || { echo "expected at least 3 live tests, none failed, skipped, todo or cancelled"; exit 1; }
+      - junit-for-circleci:
+          junit: test-results/node-live/junit.xml
+          tap: test-results/node-live/tests.txt
+      - run:
+          name: Collect JUnit, Core and emulator logs
+          when: always
+          command: |
+            mkdir -p test-results/junit test-results/core test-results/emulator
+            cp test-results/android-app/junit/*.xml test-results/junit/ 2>/dev/null || true
+            cp test-results/node-live/junit.xml test-results/junit/node-live.xml 2>/dev/null || true
+            sudo cp "$CORE_DIR"/storage/logs/*.out "$CORE_DIR"/storage/logs/*.log test-results/core/ 2>/dev/null || true
+            sudo chown -R "$(id -u)" test-results/core 2>/dev/null || true
+            cp /tmp/emulator.log /tmp/sdkmanager.log test-results/emulator/ 2>/dev/null || true
+            adb emu kill > /dev/null 2>&1 || true
+            docker rm -f core pg16 > /dev/null 2>&1 || true
+      - store_test_results:
+          path: test-results/junit
+      - store_artifacts:
+          path: test-results
+          destination: android-app
+
 workflows:
   checks:
+    when:
+      not: << pipeline.parameters.run_android_app >>
     jobs:
       - rn-checks: &checks-branches
           filters:
@@ -371,3 +593,14 @@ workflows:
       - metro-bundle: *checks-branches
       - prepublish-checks: *checks-branches
       - prepublish-metro: *checks-branches
+
+  # Manual only: trigger a pipeline on the branch with run_android_app=true, then approve.
+  android-app:
+    when: << pipeline.parameters.run_android_app >>
+    jobs:
+      - approve-android-app:
+          type: approval
+      - android-app:
+          context: mozia-core-read
+          requires:
+            - approve-android-app
