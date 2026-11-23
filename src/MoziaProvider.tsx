@@ -1,5 +1,5 @@
 import React, { createContext, useMemo } from 'react';
-import { Mozia } from '@mozia/js';
+import { Mozia } from './Mozia';
 import type { LiveQueryConfig } from '@mozia/js';
 
 const MoziaContext = createContext<Mozia | null>(null);

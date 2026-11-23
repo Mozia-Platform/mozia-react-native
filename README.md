@@ -164,9 +164,21 @@ collection, record or file id that is not a positive integer.
 
 ### Files on React Native
 
-`mozia.files.upload` takes a `Blob` (or `File`), as in `@mozia/js`; it does not accept React
-Native's `{ uri, name, type }` form-data objects. Uploading and downloading files from a
-React Native app has **not been verified on a device or emulator** for this release.
+`mozia.files.upload` takes the `{ uri, name, type }` reference a document or image picker
+returns, or a `Blob`. React Native's networking cannot send a `Blob` inside multipart form data
+(on Android the request fails with `NETWORK_ERROR`), so on React Native this package reads a
+`Blob` into a base64 `data:` URI and sends it as a `{ uri, name, type }` part. That holds the
+whole file in memory during the upload; for large files pass the picker's reference. `type` is
+required (Android refuses a file part without one): a reference without it is refused with
+`INVALID_ARGUMENT` and nothing is sent.
+
+```ts
+await mozia.files.upload(appId, { uri: asset.uri, name: asset.fileName, type: asset.mimeType });
+const blob = await mozia.files.download(appId, fileId); // read it with FileReader
+```
+
+Upload (both forms), download and a missing file's 404 were verified on an Android emulator
+(API 35, release build, Hermes) against Core 1.0.0; see Development. Not verified on iOS.
 
 ## Development
 
@@ -184,6 +196,12 @@ CI runs the same against `ci/prepublish/mozia-js-0.3.0.tgz`, a sha256-pinned cop
 `@mozia/js` 0.3.0 candidate that is removed once 0.3.0 is on npm. `scripts/metro-bundle-check.sh`
 also bundles a fresh React Native 0.77.3 app with Metro, compiles the bundles to Hermes bytecode
 and runs the SDK against React Native's own `URLSearchParams`.
+
+`scripts/android-app-e2e.sh` builds a real React Native 0.77.3 release app (`fixtures/android-app`:
+New Architecture, Hermes, bundle compiled to bytecode and embedded), installs it on an Android
+emulator and runs an in-app test against a disposable Mozia Core: provider, auth, queries with
+parameters, errors, realtime through the hook, file upload and download. CI runs it on demand
+(the `android-app` workflow, with an approval).
 
 ## License
 

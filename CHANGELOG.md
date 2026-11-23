@@ -16,6 +16,15 @@ device or emulator.
 
 ### Fixed
 
+- **`files.upload` works on React Native.** It took only a `Blob`, as in `@mozia/js`, and React
+  Native's networking cannot send a Blob inside multipart form data: on an Android emulator
+  (release build, Hermes) every upload failed with `NETWORK_ERROR` ("Unrecognized FormData part."
+  in React Native's Android networking module). The package's `Mozia` is now the `@mozia/js`
+  client with `files.upload` adapted: it accepts a `{ uri, name, type }` file reference (what
+  pickers return) and, on React Native, sends a `Blob` as a base64 `data:` URI part. A reference
+  without a `uri` or `type` is refused locally with `INVALID_ARGUMENT`. `withSession` returns the
+  same adapted client, and `instanceof` the `@mozia/js` `Mozia` still holds. The README said the
+  opposite (Blob only, references not accepted) and is corrected.
 - **`records.query` with parameters works on React Native** (with the `@mozia/js` 0.3.0
   candidate). React Native's global `URLSearchParams` is a partial class whose `set()` throws
   `URLSearchParams.set is not implemented`, and `@mozia/js` used `set()`: every

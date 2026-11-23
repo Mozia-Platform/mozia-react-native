@@ -1,4 +1,6 @@
-export { Mozia, MoziaError } from '@mozia/js';
+export { MoziaError } from '@mozia/js';
+export { Mozia } from './Mozia';
+export type { MoziaFiles, ReactNativeFile } from './Mozia';
 export type {
   MoziaConfig,
   AppId,
