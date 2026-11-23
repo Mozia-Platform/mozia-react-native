@@ -123,10 +123,11 @@ export default function App() {
         console.log(`MOZIA_E2E_HARNESS_UNREACHABLE ${e?.message}`);
       }
     };
-    const step = async (name, fn) => {
+    // `shown` picks what is reported (the throwaway client key is not logged).
+    const step = async (name, fn, shown = (value) => value) => {
       try {
         const detail = await fn();
-        await report(name, true, detail ?? null);
+        await report(name, true, detail === undefined ? null : shown(detail));
         return detail;
       } catch (e) {
         await report(name, false, describeError(e));
@@ -159,7 +160,7 @@ export default function App() {
         const body = await res.json();
         check(body.base && body.appId && body.clientKey && body.collectionId, 'incomplete config');
         return body;
-      });
+      }, (body) => ({ base: body.base, appId: body.appId, collectionId: body.collectionId, reverb: `${body.reverbHost}:${body.reverbPort}` }));
       if (!cfg) {
         await finish();
         return;
