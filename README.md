@@ -13,7 +13,7 @@
 
 ---
 
-> **Availability.** Version **0.2.0**, for Mozia Core 1.0.0. **Not published to npm yet**: `npm install @mozia/react-native` will not resolve, and it needs `@mozia/js` **0.3.0**, which is not on npm either (npm's newest is 0.2.0, which predates Core 1.0).
+> **Availability.** Version **0.2.0**, for Mozia Core 1.0.0. **Not published to npm yet**: `npm install @mozia/react-native` will not resolve. It depends on `@mozia/js` **0.3.0**, which is on npm.
 
 Mozia React Native SDK for iOS and Android.
 
@@ -183,17 +183,14 @@ Upload (both forms), download and a missing file's 404 were verified on an Andro
 ## Development
 
 The test suite needs Node 24 (`.nvmrc`); Node 22.18 has a `mock.module` defect that leaves the
-real `pusher-js` in place, and Node 20 cannot run it. Until `@mozia/js` 0.3.0 is on npm the
-lockfile cannot be regenerated and `npm ci` does not apply; install against a locally packed
-`@mozia/js` instead, which changes neither `package.json` nor the lockfile:
+real `pusher-js` in place, and Node 20 cannot run it.
 
 ```bash
-scripts/use-local-mozia-js.sh ../mozia-js/mozia-js-0.3.0.tgz
+npm_config_legacy_peer_deps=false npm ci
 npm run typecheck && npm test
 ```
 
-CI runs the same against `ci/prepublish/mozia-js-0.3.0.tgz`, a sha256-pinned copy of the
-`@mozia/js` 0.3.0 candidate that is removed once 0.3.0 is on npm. `scripts/metro-bundle-check.sh`
+CI runs the same from the lockfile, with `@mozia/js` 0.3.0 from npm. `scripts/metro-bundle-check.sh`
 also bundles a fresh React Native 0.77.3 app with Metro, compiles the bundles to Hermes bytecode
 and runs the SDK against React Native's own `URLSearchParams`.
 

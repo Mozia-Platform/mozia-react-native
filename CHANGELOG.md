@@ -5,17 +5,15 @@ the **minor** version.
 
 ## [0.2.0] — unreleased
 
-**Not published.** Requires `@mozia/js@0.3.0`, which is itself unpublished — see the release order
-below.
+**Not published.** Requires `@mozia/js@0.3.0`, which is on npm (2026-11-25).
 
-**Release blockers.** The source is verified (typecheck and `npm test` against a locally packed
-`@mozia/js` 0.3.0, Node 24), and a release app runs it on an Android emulator against Core 1.0.0:
-CI workflow `android-app`, 19/19 in-app steps including live queries, plus the Node live suite.
-What stands between it and a release:
+**Release blockers.** The source is verified (typecheck and `npm test` with `@mozia/js` 0.3.0 from
+npm, Node 24), and a release app runs it on an Android emulator against Core 1.0.0: CI workflow
+`android-app`, 19/19 in-app steps including live queries, plus the Node live suite.
+`@mozia/js@0.3.0` is published; its `dist/` is byte-identical to the `863e1d8` candidate this was
+first verified with, and the lockfile resolves it from the registry (see Lockfile). What stands
+between it and a release:
 
-- `@mozia/js@0.3.0` must be published, and its content must be the candidate this was verified
-  with (mozia-js `863e1d8`); this package's lockfile must then be regenerated (see Lockfile) and CI
-  run from it.
 - Not run on iOS (simulator or device).
 
 Live queries in a React Native app needed a fix in `@mozia/js` (mozia-js `ee9346f`, in the
@@ -123,19 +121,12 @@ React Native build exporting `{ Pusher }`, so on the emulator every subscription
 
 ### Lockfile
 
-`package-lock.json` still resolves `@mozia/js@0.2.0` and is **deliberately not regenerated**: it
-cannot be, because `0.3.0` is not on npm yet. Until it is, `npm ci` in this package fails (the
-lockfile is `main`'s: it predates `@mozia/js` 0.3.0 and the test dependencies). Regenerate it as
-the first step after `@mozia/js@0.3.0` publishes — with strict peer resolution
-(`npm_config_legacy_peer_deps=false`) and the Node/npm the CI image uses — before this package is
-released. The lockfile must never record a `file:` path.
-
-Until then, `scripts/use-local-mozia-js.sh <mozia-js-0.3.0.tgz>` installs against a locally packed
-`@mozia/js` with `npm install --no-save`, which changes neither `package.json` nor the lockfile.
-CI does the same with `ci/prepublish/mozia-js-0.3.0.tgz`, the `@mozia/js` 0.3.0 release candidate
-packed from the mozia-js review branch and pinned by sha256 in `.circleci/config.yml`
-(`prepublish-checks`, `prepublish-metro`). It is **temporary**: remove it and those jobs once
-`0.3.0` is on npm and the lockfile is regenerated. It is never part of the published package.
+`package-lock.json` is regenerated against the published `@mozia/js@0.3.0` (registry integrity
+`sha512-8D2mQm…`), with strict peer resolution (`npm_config_legacy_peer_deps=false`) and the
+Node 24.12.0 / npm 11.6.2 of the CI image. The only version change is `@mozia/js` 0.2.0 → 0.3.0;
+the test dependencies and the netinfo peer are added; nothing is removed or upgraded. It records
+no `file:` path. The vendored pre-publication candidate (`ci/prepublish`), its CI jobs and
+`scripts/use-local-mozia-js.sh` are removed.
 
 ### Not breaking
 

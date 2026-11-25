@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves that @mozia/react-native bundles with Metro in a fresh React Native app: copies
-# fixtures/metro-consumer to a throwaway directory, installs the packed package (and, until
-# it is published, a packed @mozia/js) plus React Native 0.77.3 and netinfo, then builds
+# fixtures/metro-consumer to a throwaway directory, installs the packed package (with @mozia/js
+# from the registry, or a packed one if given) plus React Native 0.77.3 and netinfo, then builds
 # release bundles for android and ios with Metro and checks what went into them.
 #
 #   scripts/metro-bundle-check.sh <mozia-react-native-0.2.0.tgz> [mozia-js-0.3.0.tgz] [work-dir]

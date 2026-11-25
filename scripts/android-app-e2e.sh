@@ -8,7 +8,7 @@
 #
 # build: fixtures/android-app (App.js, the in-app test) plus the android/ project of the
 #   official React Native 0.77.3 template (@react-native-community/template@0.77.3 from npm),
-#   with the packed package (and, until it is published, a packed @mozia/js) installed under
+#   with the packed package (@mozia/js from the registry, or a packed one if given) installed under
 #   strict peers. Template defaults are kept (New Architecture, Hermes); only the app id and
 #   name, the ABI list (x86_64, the emulator's) and cleartext HTTP to the emulator's localhost
 #   in the release build are changed. `./gradlew assembleRelease`, then the APK is checked to

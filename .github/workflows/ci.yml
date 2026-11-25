@@ -5,8 +5,7 @@ name: ci
 #
 # No job needs a token. The former "built from source" job cloned the private mozia-js with
 # secrets.MOZIA_SDK_READ_TOKEN (CircleCI called the same token MOZIA_JS_READ_TOKEN); it is
-# removed in favour of a packed tarball, verified locally until @mozia/js 0.3.0 is published:
-#   scripts/use-local-mozia-js.sh <mozia-js-0.3.0.tgz> && npm run typecheck && npm test
+# removed; @mozia/js 0.3.0 is on npm and installs from the lockfile.
 
 on:
   push:
@@ -41,7 +40,6 @@ jobs:
           required=$(node -p 'require("./package.json").dependencies["@mozia/js"]')
           if ! npm view "@mozia/js@$required" version > /dev/null 2>&1; then
             echo "::error title=BLOCKED::@mozia/js $required is not on the registry, so nobody can install this package."
-            echo "::error::This is the known state until it publishes. It is BLOCKED, not verified."
             exit 1
           fi
           locked=$(node -p 'const l=require("./package-lock.json"); (l.packages?.[""]?.dependencies ?? {})["@mozia/js"] ?? "absent"')
