@@ -128,6 +128,13 @@ the test dependencies and the netinfo peer are added; nothing is removed or upgr
 no `file:` path. The vendored pre-publication candidate (`ci/prepublish`), its CI jobs and
 `scripts/use-local-mozia-js.sh` are removed.
 
+In the regenerated lockfile `react-native` is a peer and its build tooling (Metro and its
+dependencies) is no longer marked dev, so `npm audit --omit=dev` in this repository audits React
+Native: Metro's `image-size` 1.2.1 has two high advisories (GHSA-5p2g-fcmc-qvqq,
+GHSA-w3rx-r6r6-pgpr; no fixed 1.x). CI's production audit therefore audits what an app installs
+from this package (the packed tarball and its dependencies, without peers), and reports the
+repository-tree audit for information.
+
 ### Not breaking
 
 `useLiveQuery` still returns `MoziaRecord[]`. Existing call sites compile and behave as before,

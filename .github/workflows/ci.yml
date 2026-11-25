@@ -61,5 +61,14 @@ jobs:
       - name: Provider and hook tests
         run: npm test
 
-      - name: Production audit
-        run: npm audit --omit=dev --audit-level=low
+      # What an app installs from this package, without its peers; see .circleci/config.yml.
+      - name: Production audit (the packed package and its dependencies)
+        run: |
+          set -euo pipefail
+          npm pack --silent > /dev/null
+          tgz=$(ls "$PWD"/mozia-react-native-*.tgz)
+          consumer=$(mktemp -d)
+          cd "$consumer"
+          printf '{"name":"audit-consumer","private":true}\n' > package.json
+          npm install --no-audit --no-fund --legacy-peer-deps "$tgz" > /dev/null
+          npm audit --omit=dev --audit-level=low

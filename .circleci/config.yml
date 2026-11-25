@@ -250,7 +250,20 @@ commands:
               | LC_ALL=C sort > test-results/pack/expected.txt
             diff -u test-results/pack/expected.txt test-results/pack/contents.txt \
               || { echo "the tarball must contain exactly the files above"; exit 1; }
-            npm audit --omit=dev --audit-level=low
+            # Production audit of what an app installs from this package: the packed tarball
+            # and its dependencies, without its peers (react, react-native, netinfo are the
+            # app's own). In this repository's lockfile react-native is a peer and its build
+            # tooling (Metro and its dependencies) is not marked dev, so --omit=dev here would
+            # audit React Native rather than this package; that report is kept below, for
+            # information.
+            tgz=$(ls "$PWD"/test-results/pack/*.tgz)
+            consumer=$(mktemp -d)
+            (cd "$consumer" && printf '{"name":"audit-consumer","private":true}\n' > package.json \
+              && npm install --no-audit --no-fund --legacy-peer-deps "$tgz" > /dev/null \
+              && { npm ls --all --omit=dev || true; } | tee "$OLDPWD/test-results/pack/consumer-tree.txt" \
+              && npm audit --omit=dev --audit-level=low)
+            echo "informational: npm audit of this repository's tree, React Native included"
+            npm audit --omit=dev --audit-level=low | tee test-results/pack/repo-audit.txt || true
 
   metro:
     steps:
