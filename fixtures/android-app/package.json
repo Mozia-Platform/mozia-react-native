@@ -1,0 +1,20 @@
+{
+  "name": "mozia-react-native-android-app",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Throwaway React Native 0.77.3 app that runs @mozia/react-native on an Android emulator against a disposable Mozia Core. Never published.",
+  "dependencies": {
+    "@react-native-community/netinfo": "11.4.1",
+    "react": "18.3.1",
+    "react-native": "0.77.3"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/preset-env": "^7.25.3",
+    "@babel/runtime": "^7.25.0",
+    "@react-native-community/cli": "15.0.1",
+    "@react-native-community/cli-platform-android": "15.0.1",
+    "@react-native/babel-preset": "0.77.3",
+    "@react-native/metro-config": "0.77.3"
+  }
+}
