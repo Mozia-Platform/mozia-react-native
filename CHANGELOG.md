@@ -3,18 +3,16 @@
 All notable changes to `@mozia/react-native` are documented here. Pre-1.0, a breaking change bumps
 the **minor** version.
 
-## [0.2.0] — unreleased
+## [0.2.0] — 2026-11-25
 
-**Not published.** Requires `@mozia/js@0.3.0`, which is on npm (2026-11-25).
+Published to npm. Requires `@mozia/js@0.3.0`, which is on npm (2026-11-25).
 
-**Release blockers.** The source is verified (typecheck and `npm test` with `@mozia/js` 0.3.0 from
+**Verification.** The source is verified (typecheck and `npm test` with `@mozia/js` 0.3.0 from
 npm, Node 24), and a release app runs it on an Android emulator against Core 1.0.0: CI workflow
 `android-app`, 19/19 in-app steps including live queries, plus the Node live suite.
 `@mozia/js@0.3.0` is published; its `dist/` is byte-identical to the `863e1d8` candidate this was
-first verified with, and the lockfile resolves it from the registry (see Lockfile). What stands
-between it and a release:
-
-- Not run on iOS (simulator or device).
+first verified with, and the lockfile resolves it from the registry (see Lockfile). Not run on
+iOS (simulator or device).
 
 Live queries in a React Native app needed a fix in `@mozia/js` (mozia-js `ee9346f`, in the
 `863e1d8` candidate): it took `m.default` of `import("pusher-js")`, and pusher-js 8.5+ ships a

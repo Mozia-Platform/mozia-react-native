@@ -13,20 +13,17 @@
 
 ---
 
-> **Availability.** Version **0.2.0**, for Mozia Core 1.0.0. **Not published to npm yet**: `npm install @mozia/react-native` will not resolve. It depends on `@mozia/js` **0.3.0**, which is on npm.
+> **Availability.** **0.2.0** is on npm. It depends on `@mozia/js` **0.3.0**, also on npm.
 
 Mozia React Native SDK for iOS and Android.
 
 ## Installation
 
-Until both packages are released, install them from source tarballs (`npm pack` in each
-repository):
-
 ```bash
-npm install ./mozia-js-0.3.0.tgz ./mozia-react-native-0.2.0.tgz @react-native-community/netinfo
+npm install @mozia/react-native@^0.2.0 @mozia/js@^0.3.0 @react-native-community/netinfo
 ```
 
-Requires Mozia Core 1.0.0, React 18 or later and React Native 0.72 or later. Development and
+Requires Mozia Core 1.0.0 or later, React 18 or later and React Native 0.72 or later. Development and
 the test suite use React 18.3.1 and React Native 0.77.3; other versions in that range are not
 tested.
 
