@@ -218,10 +218,10 @@ they reject with `CLIENT_UNSUPPORTED` and send nothing. Call those routes from y
 
 ## Documentation
 
-- [React Native SDK guide](https://github.com/Mozia-Platform/mozia-docs/blob/main/docs/sdks/react-native.md)
-- [Authentication](https://github.com/Mozia-Platform/mozia-docs/blob/main/docs/guide/authentication.md)
-- [Security and keys](https://github.com/Mozia-Platform/mozia-docs/blob/main/docs/guide/security.md)
-- [Realtime](https://github.com/Mozia-Platform/mozia-docs/blob/main/docs/guide/realtime.md)
+- [React Native SDK guide](https://mozia.zossia.com/docs/sdks/react-native)
+- [Authentication](https://mozia.zossia.com/docs/guide/authentication)
+- [Security and keys](https://mozia.zossia.com/docs/guide/security)
+- [Realtime](https://mozia.zossia.com/docs/guide/realtime)
 
 ## Development
 
