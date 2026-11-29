@@ -1,5 +1,6 @@
 CI-only candidate, NOT a published package. Branch ci/rn-qualify-js-candidate-01 is never merged.
-@mozia/js candidate: mozia-js fix/core-1.1.2-compat-01 @ 01b1af5 (proposed 0.4.0; its package.json still says 0.3.0)
-tarball: the mozia-js.tgz artifact of that commit's CircleCI sdk-checks job, unmodified, saved as mozia-js-candidate.tgz
-sha256: see mozia-js-candidate.tgz.sha256 (taken from that job's test-results/pack/sha256.txt)
+@mozia/js candidate: mozia-js fix/core-1.1.2-compat-01 @ 9599215 (code = 01b1af5; 9599215 changes only test/live, which is not packed). Proposed 0.4.0; its package.json still says 0.3.0
+tarball: CircleCI sdk-checks job b7fdb637 (pipeline f513470c, head 9599215) artifact pack/mozia-js-0.3.0.tgz, unmodified, saved as mozia-js-candidate.tgz (28481 bytes)
+sha256: 4149994545028aac43e99ff10b8540a03366ed959635a781802676282da92c40 (equals that job's pack/sha256.txt; recorded in mozia-js-candidate.tgz.sha256)
+qualified: the same JS head passed checks and live-qualification against Core afe76a8 (pipeline fd24d430)
 React Native code under test: mozia-react-native fix/core-1.1.2-compat-01 @ fd5f033
