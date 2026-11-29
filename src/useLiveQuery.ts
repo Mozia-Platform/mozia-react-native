@@ -39,6 +39,10 @@ export interface UseLiveQueryOptions {
 }
 
 export interface LiveQueryState {
+  /**
+   * Records from realtime events. `data` is always an object: `@mozia/js` turns the list Core
+   * sends for a map keyed `0..n-1`, or for a record with every field hidden, into one.
+   */
   records: MoziaRecord[];
   /** The failure that stopped this subscription, or null while it is healthy. */
   error: Error | null;

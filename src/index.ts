@@ -1,4 +1,4 @@
-export { MoziaError } from '@mozia/js';
+export { MoziaError, isReadable } from '@mozia/js';
 export { Mozia } from './Mozia';
 export type { MoziaFiles, ReactNativeFile } from './Mozia';
 export type {
@@ -13,12 +13,14 @@ export type {
   Installation,
   LoginParams,
   Record as MoziaRecord,
+  MoziaRecordReceipt,
   PaginatedResponse,
   PushPayload,
   QueryParams,
   RecordAcl,
   RecordFieldAccess,
   RecordWriteOptions,
+  RecordWriteResult,
   SignupParams,
   LiveQueryCallbacks,
   LiveQueryConfig,

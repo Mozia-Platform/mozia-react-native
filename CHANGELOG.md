@@ -3,6 +3,26 @@
 All notable changes to `@mozia/react-native` are documented here. Pre-1.0, a breaking change bumps
 the **minor** version.
 
+## [Unreleased] — proposed 0.3.0
+
+For Mozia Core 1.1.2. Not published. Source-level change, pending runtime qualification.
+
+**Ordering.** Requires `@mozia/js` 0.4.0, which is **not on npm yet**. `package.json` declares
+`^0.4.0`, but `package-lock.json` still resolves 0.3.0: regenerate it with
+`npm install @mozia/js@^0.4.0` once 0.4.0 is published. Until then the CI `checks` job stops at its
+"Is the declared @mozia/js on the registry" step, by design, so do not push this before JS 0.4.0
+is out.
+
+### Breaking
+
+- **`@mozia/js` `^0.3.0` → `^0.4.0`.** From it: `records.create`, `update` and `patch` resolve to
+  `MoziaRecord | MoziaRecordReceipt`, and list-shaped `data` arrives as an object (REST and the
+  records `useLiveQuery` / `useLiveQueryState` hold).
+
+### Added
+
+- Re-exports `isReadable`, `MoziaRecordReceipt` and `RecordWriteResult` from `@mozia/js`.
+
 ## [0.2.0] — 2026-11-25
 
 Published to npm. Requires `@mozia/js@0.3.0`, which is on npm (2026-11-25).

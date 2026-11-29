@@ -103,7 +103,7 @@ function render(ui: React.ReactElement) {
 // --- exports and wiring -------------------------------------------------------------
 
 test('every public runtime export resolves', () => {
-  for (const name of ['Mozia', 'MoziaError', 'MoziaProvider', 'useMozia', 'useLiveQuery', 'useLiveQueryState']) {
+  for (const name of ['Mozia', 'MoziaError', 'isReadable', 'MoziaProvider', 'useMozia', 'useLiveQuery', 'useLiveQueryState']) {
     assert.equal(typeof (sdk as Record<string, unknown>)[name], 'function', name);
   }
   assert.equal(typeof new sdk.Mozia(config).livequery.subscribe, 'function', 'the JS client used by useLiveQuery has livequery');
@@ -183,6 +183,25 @@ test('status stays subscribing after REST registration, and is subscribed once t
   act(() => channel().emit('record.removed', event('record.removed', 5)));
   assert.deepEqual(out.state.records.map((x: any) => [x.id, x.data.label]), [[4, 'a2']]);
   assert.equal(out.state.error, null);
+  act(() => r.unmount());
+  await flush();
+});
+
+// Core 1.1.2 (SDK-0 contract T13): realtime sends the read-filtered stored shape, so a record
+// with every field hidden, or keyed 0..n-1, arrives with list data. @mozia/js 0.4 converts it
+// before the hook stores it, and an update replaces the record by id as before.
+test('list-shaped realtime data reaches the hook state as an object', async () => {
+  const out: { state?: any } = {};
+  const r = render(<MoziaProvider config={config}><Harness out={out} /></MoziaProvider>);
+  await flush();
+  act(() => channel().emit('pusher:subscription_succeeded', {}));
+  const raw = (type: string, id: number, data: unknown) =>
+    ({ subscription_id: `sub_${channelSeq}`, type, collection_id: 2, record: { id, data, created_at: 't', updated_at: 't' }, timestamp: 't' });
+  act(() => channel().emit('record.created', raw('record.created', 4, [])));
+  act(() => channel().emit('record.created', raw('record.created', 5, ['a', 'b'])));
+  assert.deepEqual(out.state.records.map((x: any) => [x.id, x.data]), [[4, {}], [5, { 0: 'a', 1: 'b' }]]);
+  act(() => channel().emit('record.updated', raw('record.updated', 4, { label: 'now visible', tags: [] })));
+  assert.deepEqual(out.state.records.map((x: any) => [x.id, x.data]), [[4, { label: 'now visible', tags: [] }], [5, { 0: 'a', 1: 'b' }]]);
   act(() => r.unmount());
   await flush();
 });
@@ -450,4 +469,33 @@ test('remounting the provider starts a fresh client; the old subscription is rel
   act(() => r2.unmount());
   await flush();
   assert.equal(calls.filter((c) => c.path.endsWith('/realtime/unsubscribe')).length, 2);
+});
+
+// --- Core 1.1.2 write receipt (SDK-0 contract T1) through the provider's client ----------
+
+test('a write receipt reaches the app through useMozia, and isReadable tells it apart', async () => {
+  let client!: InstanceType<typeof sdk.Mozia>;
+  const Probe = () => { client = useMozia(); return null; };
+  const r = render(<MoziaProvider config={{ ...config, sessionToken: 'tok' }}><Probe /></MoziaProvider>);
+  const receipt = { id: 42, app_id: 1, collection_id: 3, readable: false, created_at: 't', updated_at: 't' };
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () => ({
+      ok: true, status: 201, headers: { get: () => null }, json: async () => ({ success: true, data: receipt }),
+    })) as unknown as typeof fetch;
+    const res = await client.records.create(1, 3, { body: 'hi' });
+    assert.deepEqual(res.data, receipt);
+    assert.equal(sdk.isReadable(res.data), false);
+
+    globalThis.fetch = (async () => ({
+      ok: true, status: 200, headers: { get: () => null },
+      json: async () => ({ success: true, data: { id: 42, app_id: 1, collection_id: 3, data: [], created_at: 't', updated_at: 't' } }),
+    })) as unknown as typeof fetch;
+    const got = await client.records.get(1, 3, 42);
+    assert.equal(sdk.isReadable(got.data), true);
+    assert.deepEqual(got.data.data, {});
+  } finally {
+    globalThis.fetch = original;
+  }
+  act(() => r.unmount());
 });

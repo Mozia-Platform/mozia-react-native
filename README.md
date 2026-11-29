@@ -23,7 +23,11 @@ for React Native. It gives you:
 - live-query hooks for realtime record changes;
 - a file upload that accepts what image and document pickers return.
 
-Everything else (auth, records, files, errors) is the `@mozia/js` client unchanged.
+Everything else (auth, records, files, errors) is the `@mozia/js` client unchanged. With Mozia
+Core 1.1.2, that includes the write receipt (a create or update the caller may not read back
+resolves to `{ id, app_id, collection_id, readable: false, created_at, updated_at }`, with no
+`data`; narrow with `isReadable`) and list-shaped `data` turned into objects. See the
+[`@mozia/js` README](https://github.com/Mozia-Platform/mozia-js#readme).
 
 | | |
 |---|---|
