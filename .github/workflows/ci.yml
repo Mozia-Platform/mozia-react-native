@@ -1,0 +1,74 @@
+name: ci
+
+# GitHub Actions has no budget on this organization today; CircleCI (.circleci/config.yml)
+# is the CI that runs. This workflow mirrors its required job so the two cannot disagree.
+#
+# No job needs a token. The former "built from source" job cloned the private mozia-js with
+# secrets.MOZIA_SDK_READ_TOKEN (CircleCI called the same token MOZIA_JS_READ_TOKEN); it is
+# removed; @mozia/js 0.3.0 is on npm and installs from the lockfile.
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'phase-0/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  registry-contract:
+    name: Registry install (release gate), typecheck and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # The suite relies on node:test module mocking; Node 22.18 does not apply it to the
+          # ESM import inside @mozia/js, and Node 20 lacks it.
+          node-version: '24.12.0'
+
+      - name: Is the declared @mozia/js published, and does the lockfile agree?
+        run: |
+          required=$(node -p 'require("./package.json").dependencies["@mozia/js"]')
+          if ! npm view "@mozia/js@$required" version > /dev/null 2>&1; then
+            echo "::error title=BLOCKED::@mozia/js $required is not on the registry, so nobody can install this package."
+            exit 1
+          fi
+          locked=$(node -p 'const l=require("./package-lock.json"); (l.packages?.[""]?.dependencies ?? {})["@mozia/js"] ?? "absent"')
+          if [ "$locked" != "$required" ]; then
+            echo "::error::package-lock.json declares @mozia/js $locked but package.json requires $required. Regenerate the lockfile."
+            exit 1
+          fi
+          if grep -q '"resolved": "file:' package-lock.json; then
+            echo "::error::package-lock.json records a file: path."
+            exit 1
+          fi
+
+      - name: Clean install from the registry (strict peers)
+        run: npm_config_legacy_peer_deps=false npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Provider and hook tests
+        run: npm test
+
+      # What an app installs from this package, without its peers; see .circleci/config.yml.
+      - name: Production audit (the packed package and its dependencies)
+        run: |
+          set -euo pipefail
+          npm pack --silent > /dev/null
+          tgz=$(ls "$PWD"/mozia-react-native-*.tgz)
+          consumer=$(mktemp -d)
+          cd "$consumer"
+          printf '{"name":"audit-consumer","private":true}\n' > package.json
+          npm install --no-audit --no-fund --legacy-peer-deps "$tgz" > /dev/null
+          npm audit --omit=dev --audit-level=low
