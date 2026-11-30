@@ -5,7 +5,7 @@ the **minor** version.
 
 ## [0.3.0] — 2026-11-30
 
-For Mozia Core 1.2.0. Minimum compatible Mozia Core: **1.2.0**. Release prepared at the source
+For Mozia Core 1.2.0. Minimum compatible Mozia Core: **1.1.2** (qualified against 1.2.0). Release prepared at the source
 level; runtime qualification runs in CI at publish.
 
 **Ordering.** Requires `@mozia/js` 0.4.0, which is **not on npm yet**. `package.json` declares
