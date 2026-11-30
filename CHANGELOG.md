@@ -3,15 +3,16 @@
 All notable changes to `@mozia/react-native` are documented here. Pre-1.0, a breaking change bumps
 the **minor** version.
 
-## [Unreleased] — proposed 0.3.0
+## [0.3.0] — 2026-11-30
 
-For Mozia Core 1.1.2. Not published. Source-level change, pending runtime qualification.
+For Mozia Core 1.2.0. Minimum compatible Mozia Core: **1.2.0**. Release prepared at the source
+level; runtime qualification runs in CI at publish.
 
 **Ordering.** Requires `@mozia/js` 0.4.0, which is **not on npm yet**. `package.json` declares
-`^0.4.0`, but `package-lock.json` still resolves 0.3.0: regenerate it with
-`npm install @mozia/js@^0.4.0` once 0.4.0 is published. Until then the CI `checks` job stops at its
-"Is the declared @mozia/js on the registry" step, by design, so do not push this before JS 0.4.0
-is out.
+`^0.4.0`. `package-lock.json` is left resolving 0.3.0 and is regenerated at publish time against
+the published `@mozia/js` 0.4.0 (`npm install @mozia/js@^0.4.0`). Until then the CI `checks` job
+stops at its "Is the declared @mozia/js on the registry" step, by design, so do not push this
+before JS 0.4.0 is out.
 
 ### Breaking
 

@@ -24,14 +24,14 @@ for React Native. It gives you:
 - a file upload that accepts what image and document pickers return.
 
 Everything else (auth, records, files, errors) is the `@mozia/js` client unchanged. With Mozia
-Core 1.1.2, that includes the write receipt (a create or update the caller may not read back
+Core 1.2.0, that includes the write receipt (a create or update the caller may not read back
 resolves to `{ id, app_id, collection_id, readable: false, created_at, updated_at }`, with no
 `data`; narrow with `isReadable`) and list-shaped `data` turned into objects. See the
 [`@mozia/js` README](https://github.com/Mozia-Platform/mozia-js#readme).
 
 | | |
 |---|---|
-| **Version** | `0.2.0` on npm, with `@mozia/js` 0.3.0 |
+| **Version** | `0.3.0`, with `@mozia/js` 0.4.0 |
 | **Mozia Core** | 1.0.0 or later (Core 1.1.0 adds no client-facing changes) |
 | **React Native** | 0.72 or later, React 18 or later (tested with React Native 0.77.3, React 18.3.1) |
 | **Platforms** | Android verified on an emulator; **not yet run on iOS** |
@@ -42,7 +42,7 @@ resolves to `{ id, app_id, collection_id, readable: false, created_at, updated_a
 **1. Install** the SDK, the JavaScript SDK it builds on, and netinfo:
 
 ```bash
-npm install @mozia/react-native@^0.2.0 @mozia/js@^0.3.0 @react-native-community/netinfo
+npm install @mozia/react-native@^0.3.0 @mozia/js@^0.4.0 @react-native-community/netinfo
 ```
 
 `@react-native-community/netinfo` is required. `pusher-js`, which realtime uses, resolves under
