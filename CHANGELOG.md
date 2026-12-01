@@ -3,6 +3,37 @@
 All notable changes to `@mozia/react-native` are documented here. Pre-1.0, a breaking change bumps
 the **minor** version.
 
+## [Unreleased]
+
+For **Mozia Core 1.3.0** push notifications. Depends on the unreleased `@mozia/js` candidate (the one
+that adds session-scoped `installations`); `package.json` is unchanged, and the candidate is pinned
+for dev/CI via `scripts/use-js-candidate.mjs`. Version not finalized. Release order: `@mozia/js`
+first, then `@mozia/react-native`. Nothing published, tagged or bumped.
+
+### Added
+
+- **Client push-token lifecycle, no server key.** `usePushToken(deviceToken, { appId, deviceType,
+  pushType })` React hook and the framework-agnostic `MoziaPushTokenManager` /
+  `createPushTokenManager`. They keep *this device's own* installation in sync with the current
+  app-user session: register on login, rotate in place on a token refresh, re-register on account
+  switch, and clean up on logout. Concurrent token-refresh callbacks are serialized and coalesced,
+  and a result whose session changed mid-flight is discarded so a stale callback can never bind a
+  token to the wrong account. The SDK never logs the raw token.
+- Re-exports `SelfInstallationParams`, `SelfInstallationMetadata`, `PushInstallation`, `DeviceType`
+  and `PushProvider` from `@mozia/js` for React Native consumers.
+- `scripts/use-js-candidate.mjs`: reproducible dev/CI pin to the exact `@mozia/js` candidate commit
+  (builds, packs, installs `--no-save`); the released `package.json` keeps the published range.
+
+### Unchanged / notes
+
+- **The app owns native push setup.** The SDK requests no permissions, initializes no Firebase,
+  registers no remote notifications and presents nothing. It adds no Firebase/Expo dependency and
+  changes no entitlements. README has Android (FCM) and iOS (APNs) examples.
+- Privileged push **sending** stays server-side: `mozia.push.send` / `mozia.push.register` remain
+  `CLIENT_UNSUPPORTED`, and `MoziaServer` is intentionally **not** re-exported for mobile.
+- A push token is possession, not ownership: re-registering a token owned by another logged-in user
+  is refused by Core (`INSTALLATION_OWNERSHIP_CONFLICT`, 409) and surfaced through `onError`.
+
 ## [0.3.0] — 2026-11-30
 
 For Mozia Core 1.2.0. Minimum compatible Mozia Core: **1.1.2** (qualified against 1.2.0). Release prepared at the source

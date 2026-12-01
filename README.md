@@ -216,9 +216,119 @@ Every failure is a `MoziaError` (exported here) with `status`, `code`, `message`
 
 The [JavaScript SDK README](https://github.com/Mozia-Platform/mozia-js#errors) has the full table.
 
-Push, device installations and Cloud Functions need a server key and aren't offered to apps in
-Core 1.x. `mozia.push.send`, `mozia.push.register` and `mozia.functions.invoke` are deprecated:
-they reject with `CLIENT_UNSUPPORTED` and send nothing. Call those routes from your own server.
+Cloud Functions and privileged push **sending** need a server key and aren't offered to apps.
+`mozia.push.send`, `mozia.push.register` and `mozia.functions.invoke` are deprecated: they reject
+with `CLIENT_UNSUPPORTED` and send nothing. Call those routes from your own server (`MoziaServer`
+in `@mozia/js`, server-side only — it is intentionally not re-exported here).
+
+Managing **this device's own** push installation does not need a server key: on Mozia Core 1.3.0 an
+authenticated app user can register, rotate, update and remove its own installation with just the
+public app key and a session. See [Push notifications](#push-notifications).
+
+## Push notifications
+
+> Requires **Mozia Core 1.3.0** and the matching `@mozia/js` candidate (see
+> [JavaScript dependency](#javascript-dependency)). Unreleased.
+
+Mozia keeps a **device installation** — the app user, this device, and its current FCM/APNs token —
+so your server can target notifications. This SDK manages only *this device's own* installation,
+with the public app key plus a session. It never needs a server key, and privileged **sending**
+stays server-side (`mozia.push.send` rejects with `CLIENT_UNSUPPORTED`).
+
+**The app owns its native push setup.** The SDK does **not** request notification permissions,
+initialize Firebase, register for remote notifications, present notifications, add Firebase/Expo
+dependencies or change entitlements. You obtain the device token from your provider and hand it in;
+Mozia keeps the installation in sync with the session.
+
+### The `usePushToken` hook
+
+```tsx
+import { usePushToken } from '@mozia/react-native';
+import { Platform } from 'react-native';
+
+function PushSync({ deviceToken }: { deviceToken: string | null }) {
+  // `deviceToken` is whatever your FCM/APNs layer gave you (null until you have one).
+  const { registered, error, remove } = usePushToken(deviceToken, {
+    appId: APP_ID,
+    deviceType: Platform.OS === 'ios' ? 'ios' : 'android',
+    pushType: Platform.OS === 'ios' ? 'apns' : 'fcm',
+  });
+  // The hook reads the current session from <MoziaProvider>. On login it registers, on a token
+  // refresh it rotates in place, and on logout/account-switch (a new provider session) it
+  // re-registers for the new user. Call `remove()` as part of your own sign-out.
+  return null;
+}
+```
+
+A token obtained **before** login is held and registered as soon as a session exists. Concurrent
+token-refresh callbacks are serialized and coalesced, and a result whose session changed while it
+was in flight is discarded — so a late callback can never bind a token to the wrong account.
+
+### Android (FCM) — the app's native part is Firebase's, not Mozia's
+
+```ts
+import messaging from '@react-native-firebase/messaging';
+
+// YOUR app: request permission and get the token however you already do.
+await messaging().requestPermission();            // app decision, not the SDK's
+const token = await messaging().getToken();         // FCM token
+setDeviceToken(token);                              // feed it to usePushToken(...)
+
+// Keep it fresh — FCM rotates tokens:
+const unsubscribe = messaging().onTokenRefresh(setDeviceToken);
+```
+
+### iOS (APNs)
+
+```ts
+// YOUR app registers for remote notifications and receives the APNs token (via @react-native-firebase
+// /messaging, Notifee, or a native module). Then:
+setDeviceToken(apnsToken);                          // pushType: 'apns'
+```
+
+### Without React — the manager
+
+Use `MoziaPushTokenManager` directly from a background token-refresh handler or an app-start
+bootstrap:
+
+```ts
+import { createPushTokenManager } from '@mozia/react-native';
+
+const pushTokens = createPushTokenManager({ appId: APP_ID, deviceType: 'android', pushType: 'fcm' });
+pushTokens.setClient(mozia.withSession(sessionToken)); // on login / account switch (null on logout)
+pushTokens.setToken(fcmToken);                         // on first token and every refresh
+await pushTokens.whenIdle();                           // optional: await the first registration
+// Metadata (app version, locale) can be updated directly:
+await mozia.withSession(sessionToken).installations.updateMetadata(APP_ID, { appVersion: '2.1.0' });
+```
+
+### Logout and account switching
+
+- **Logout:** `await mozia.auth.logout(APP_ID, true)` ends the session and removes this device's
+  installation in one request (or call `remove()` on the hook/manager, then `logout(APP_ID)`).
+- **Account switching on a shared device:** log the first user **out** first. A push token proves
+  possession of a device, not ownership of another user's installation: registering a token that
+  still belongs to a logged-in user is refused by Core with `INSTALLATION_OWNERSHIP_CONFLICT` (409)
+  and surfaces through `onError` — the device is never silently stolen.
+
+Delivery is never guaranteed: a `provider_accepted` status means the provider took the message, not
+that the device received it.
+
+## JavaScript dependency
+
+The push APIs above come from an **unreleased** `@mozia/js` candidate. `package.json` still declares
+the published range, so the release manifest stays correct. For development and CI, pin the exact
+candidate without touching `package.json`:
+
+```bash
+node scripts/use-js-candidate.mjs          # builds + packs the pinned @mozia/js commit, installs --no-save
+# or point at a local checkout:
+MOZIA_JS_CANDIDATE=../mozia-js node scripts/use-js-candidate.mjs
+```
+
+**Release order is JavaScript first, then React Native.** Publish `@mozia/js` with the installation
+APIs, then bump this package's `dependencies["@mozia/js"]` to that published version and remove the
+dev pin. Package versions are not finalized here.
 
 ## Documentation
 
@@ -236,6 +346,11 @@ in place, and Node 20 can't run it.
 npm_config_legacy_peer_deps=false npm ci
 npm run typecheck && npm test
 ```
+
+The push-token manager tests (`test/push-token.test.tsx`) run against any installed `@mozia/js`.
+The installation-surface tests (`test/push-installations.test.tsx`) and `typecheck` against the new
+push APIs need the candidate pinned first: `node scripts/use-js-candidate.mjs` (see
+[JavaScript dependency](#javascript-dependency)); without it they self-skip.
 
 **More checks:**
 - `scripts/metro-bundle-check.sh` bundles a fresh React Native 0.77.3 app with Metro and
