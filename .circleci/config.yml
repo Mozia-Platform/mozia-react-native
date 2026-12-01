@@ -255,6 +255,7 @@ commands:
             tar -tzf test-results/pack/*.tgz | LC_ALL=C sort | tee test-results/pack/contents.txt
             printf '%s\n' package/CHANGELOG.md package/LICENSE package/NOTICE package/README.md package/package.json \
               package/src/Mozia.ts package/src/MoziaProvider.tsx package/src/index.ts package/src/useLiveQuery.ts \
+              package/src/pushToken.ts package/src/usePushToken.ts \
               | LC_ALL=C sort > test-results/pack/expected.txt
             diff -u test-results/pack/expected.txt test-results/pack/contents.txt \
               || { echo "the tarball must contain exactly the files above"; exit 1; }
