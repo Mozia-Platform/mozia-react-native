@@ -25,7 +25,7 @@ import { join, resolve } from 'node:path';
 // The EXACT, full, immutable @mozia/js candidate this RN branch qualifies against. This commit must
 // be reachable from the remote (pushed to BRANCH) before RN CI can clone it; for local runs, point
 // MOZIA_JS_CANDIDATE at a checkout that contains it instead.
-const EXPECTED_SHA = '63fa74d9b9bb1128fa8e8a83f5d39cf00b756d3a';
+const EXPECTED_SHA = 'fb5e3d9b6f5567a0f6cbb687544a2755a7689ac9';
 const BRANCH = 'feat/push-device-apis';
 const REPO = process.env.MOZIA_JS_REPO ?? 'https://github.com/Mozia-Platform/mozia-js.git';
 
