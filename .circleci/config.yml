@@ -302,18 +302,22 @@ jobs:
       - checkout
       - registry-gate
       - npm-ci
-      # Qualification only (use_js_candidate=true): install the exact unreleased @mozia/js candidate
-      # before typecheck/tests so the candidate-dependent installation tests actually run against it
-      # instead of silently passing against the published package. Mainline (default false) is a
-      # no-op and keeps using the published @mozia/js. Never modifies package.json/lockfile.
+      # Install the exact unreleased @mozia/js candidate before typecheck/tests so the
+      # candidate-dependent installation tests actually run against it instead of silently passing
+      # against the published package. This runs when EITHER the pipeline is triggered with
+      # use_js_candidate=true, OR the branch is the push-notifications candidate branch
+      # `feat/push-device-apis` (so a single ordinary push to that branch qualifies against the
+      # candidate — no second pipeline needed, and no CircleCI API token required). The long-lived
+      # mainline/release branches (develop/staging/main) do NOT match, so they keep qualifying
+      # against the published @mozia/js. Never modifies package.json/lockfile.
       - run:
-          name: Pin @mozia/js candidate (qualification only)
+          name: Pin @mozia/js candidate (feat/push-device-apis or use_js_candidate=true)
           command: |
-            if [ "<< pipeline.parameters.use_js_candidate >>" = "true" ]; then
-              echo "use_js_candidate=true — building + installing the pinned @mozia/js candidate."
+            if [ "<< pipeline.parameters.use_js_candidate >>" = "true" ] || [ "$CIRCLE_BRANCH" = "feat/push-device-apis" ]; then
+              echo "Candidate qualification — building + installing the pinned @mozia/js candidate."
               node scripts/use-js-candidate.mjs
             else
-              echo "use_js_candidate=false — qualifying against the published @mozia/js (mainline)."
+              echo "Mainline — qualifying against the published @mozia/js."
             fi
       - record-environment
       - provider-suite
