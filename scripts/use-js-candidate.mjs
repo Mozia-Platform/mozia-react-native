@@ -17,12 +17,15 @@
 // NOT EXECUTED in the authoring phase. Run it yourself: `node scripts/use-js-candidate.mjs`.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, existsSync, readdirSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 // The exact @mozia/js candidate this RN branch was built against. Reproducible, not machine-specific.
-const EXPECTED_SHA = '3d48745';
+// The EXACT, full, immutable @mozia/js candidate this RN branch qualifies against. This commit must
+// be reachable from the remote (pushed to BRANCH) before RN CI can clone it; for local runs, point
+// MOZIA_JS_CANDIDATE at a checkout that contains it instead.
+const EXPECTED_SHA = '63fa74d9b9bb1128fa8e8a83f5d39cf00b756d3a';
 const BRANCH = 'feat/push-device-apis';
 const REPO = process.env.MOZIA_JS_REPO ?? 'https://github.com/Mozia-Platform/mozia-js.git';
 
@@ -68,12 +71,26 @@ function installInto(tarballPath) {
   console.log(`Installing ${tarballPath} into ${rnRoot} (--no-save) ...`);
   run('npm', ['install', tarballPath, '--no-save'], rnRoot);
 
-  // Verify the candidate API landed (the whole point of the pin).
-  const dts = resolve(rnRoot, 'node_modules/@mozia/js/dist/index.d.ts');
+  // Verify the candidate ARTIFACT actually provides the installation APIs React Native qualifies
+  // against — not just that something installed. This is what makes the candidate-dependent tests
+  // meaningful instead of silently passing against a stale published package.
+  const dist = resolve(rnRoot, 'node_modules/@mozia/js/dist');
+  const dts = resolve(dist, 'index.d.ts');
   if (!existsSync(dts)) throw new Error('@mozia/js dist/index.d.ts missing after install.');
-  const hasApi = readdirSync(resolve(rnRoot, 'node_modules/@mozia/js/dist')).length > 0;
-  if (!hasApi) throw new Error('@mozia/js dist is empty after install.');
-  console.log('Pinned @mozia/js candidate installed. package.json was NOT modified.');
+  const typeSrc = readFileSync(dts, 'utf8');
+  const required = ['SelfInstallationParams', 'SelfInstallationMetadata', 'PushInstallation', 'DeviceType', 'PushProvider'];
+  const missing = required.filter((name) => !typeSrc.includes(name));
+  if (missing.length > 0) {
+    throw new Error(
+      `@mozia/js candidate is missing required installation APIs: ${missing.join(', ')}. ` +
+        'The published package (not the candidate) was probably installed.',
+    );
+  }
+  // The server entry point (from the boundary split) must ship too, so the full candidate is present.
+  if (!existsSync(resolve(dist, 'server.js'))) {
+    throw new Error('@mozia/js candidate is missing the ./server entry (dist/server.js).');
+  }
+  console.log('Pinned @mozia/js candidate installed and verified (installations + server entry). package.json was NOT modified.');
 }
 
 function main() {

@@ -326,6 +326,14 @@ node scripts/use-js-candidate.mjs          # builds + packs the pinned @mozia/js
 MOZIA_JS_CANDIDATE=../mozia-js node scripts/use-js-candidate.mjs
 ```
 
+The script pins the **exact full `@mozia/js` commit SHA** and, after installing, verifies the
+candidate really provides the installation APIs (`SelfInstallationParams`, `PushInstallation`,
+`DeviceType`, `PushProvider`) and the `./server` entry — so a candidate-dependent test can never
+silently pass against the published package. In CI, `rn-checks` runs this step only when the
+pipeline is triggered with `use_js_candidate=true` (qualification); the default keeps mainline CI on
+the published `@mozia/js`. The pinned SHA must be reachable on the `@mozia/js` remote (pushed) for
+the CI run to build it.
+
 **Release order is JavaScript first, then React Native.** Publish `@mozia/js` with the installation
 APIs, then bump this package's `dependencies["@mozia/js"]` to that published version and remove the
 dev pin. Package versions are not finalized here.

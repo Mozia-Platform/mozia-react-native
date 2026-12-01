@@ -49,6 +49,14 @@ parameters:
     type: boolean
     default: false
     description: Run the React Native app on an Android emulator against a disposable Core (manual pipeline + approval).
+  use_js_candidate:
+    type: boolean
+    default: false
+    description: >-
+      Qualification only. When true, rn-checks builds + packs + installs the EXACT unreleased @mozia/js
+      candidate (scripts/use-js-candidate.mjs, pinned SHA) over the published package and runs typecheck
+      + tests against it. Default false keeps mainline CI qualifying against the published @mozia/js.
+      The pinned candidate SHA must be reachable on the @mozia/js remote (pushed) for this to succeed.
   core_sha:
     type: string
     # Mozia-Platform/mozia-core v1.0.0 (main).
@@ -294,6 +302,19 @@ jobs:
       - checkout
       - registry-gate
       - npm-ci
+      # Qualification only (use_js_candidate=true): install the exact unreleased @mozia/js candidate
+      # before typecheck/tests so the candidate-dependent installation tests actually run against it
+      # instead of silently passing against the published package. Mainline (default false) is a
+      # no-op and keeps using the published @mozia/js. Never modifies package.json/lockfile.
+      - run:
+          name: Pin @mozia/js candidate (qualification only)
+          command: |
+            if [ "<< pipeline.parameters.use_js_candidate >>" = "true" ]; then
+              echo "use_js_candidate=true — building + installing the pinned @mozia/js candidate."
+              node scripts/use-js-candidate.mjs
+            else
+              echo "use_js_candidate=false — qualifying against the published @mozia/js (mainline)."
+            fi
       - record-environment
       - provider-suite
       - pack-and-audit
