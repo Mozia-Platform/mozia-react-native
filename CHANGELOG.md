@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Push notifications: native token lifecycle helper + installation self-management, forwarded to Core 1.3.0 via the JS client. Requires @mozia/js ^0.5.0.
+
+
 All notable changes to `@mozia/react-native` are documented here. Pre-1.0, a breaking change bumps
 the **minor** version.
 
